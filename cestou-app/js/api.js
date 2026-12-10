@@ -51,7 +51,7 @@ export function historico({ produtoId, lojaId, dias = 30 }) {
 }
 
 export async function produto(id) {
-  const rows = await pedir(`/produtos?id=eq.${encodeURIComponent(id)}&select=id,nome,marca,conteudo_qtd,conteudo_un,por_peso`);
+  const rows = await pedir(`/produtos?id=eq.${encodeURIComponent(id)}&select=id,nome,marca,conteudo_qtd,conteudo_un,por_peso,imagem_url,categoria`);
   return rows[0] ?? null;
 }
 

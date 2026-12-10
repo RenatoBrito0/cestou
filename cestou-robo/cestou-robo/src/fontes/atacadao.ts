@@ -26,6 +26,7 @@ export interface FsProduct {
   sku?: string;
   name?: string;
   gtin?: string;
+  image?: { url?: string; alternateName?: string }[];
   /** HTML; às vezes traz "<li> EAN: 5601216120152 </li>" (o EAN oficial). */
   description?: string;
   brand?: { name?: string };
@@ -98,6 +99,7 @@ export function mapearProdutoAtacadao(p: FsProduct | null | undefined, seller: s
     url: caminho ? `${baseUrl}${caminho}` : null,
     promoAte: null,
     soSite: p.offers?.precoExclusivoEcom === true,
+    imagemUrl: p.image?.find((i) => i.url)?.url ?? null,
   };
 }
 

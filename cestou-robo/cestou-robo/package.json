@@ -12,6 +12,7 @@
     "testar-fonte": "tsx src/testar-fonte.ts",
     "diff-curl": "tsx src/diff-curl.ts",
     "sugerir": "tsx src/sugerir.ts",
+    "descobrir-sellers": "tsx src/descobrir-sellers.ts",
     "testar": "tsx --test src/*.test.ts",
     "build": "tsc",
     "start": "node dist/index.js"

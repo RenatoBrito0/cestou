@@ -20,7 +20,7 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta) e `007_permissoes.sql`. Troque os PREENCHER antes.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql` e `008_imagem_produto.sql` (imagem e categoria nos cards do app). Troque os PREENCHER antes.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
@@ -115,7 +115,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"). O app usa só a chave anon e 3 RPCs:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied") e `008` (imagem e categoria). O app usa só a chave anon e 3 RPCs:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
@@ -196,3 +196,13 @@ npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
 
 - Leiam os Termos de Uso e o `robots.txt` de cada site antes de ligar a coleta, e prefiram pedir autorização à rede.
 - Mantenham o ritmo baixo: 2,5 a 3 s entre requisições, uma vez por dia. O robô se identifica no User-Agent e para a rede inteira em 401/403. Não contornem captcha, Cloudflare ou login.
+
+## Descobrir as filiais (sellers) do Atacadão
+
+`npm run descobrir-sellers` consulta `/api/checkout/pub/regions` e `/api/checkout/pub/pickup-points` para 12 regiões do DF e Entorno
+(uma chamada a cada ~8 s, sem repetir) e lista cada seller com endereço e coordenadas. As respostas ficam em `exemplos/sellers-cache.json`
+(fora do Git): rodar de novo continua de onde parou.
+
+Se o site devolver 429 (o checkout limita robôs), abra no navegador, por exemplo,
+`https://www.atacadao.com.br/api/checkout/pub/pickup-points?geoCoordinates=-48.05;-15.83`, salve a página como `.json` e rode
+`npm run descobrir-sellers -- --importar caminho/do/arquivo.json` (não chama o site).

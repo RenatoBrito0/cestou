@@ -1,6 +1,6 @@
 // Service worker: guarda só a "casca" do app (abre rápido e sem internet).
 // Preços NUNCA vêm do cache: API, CEP, Leaflet (CDN) e os quadros do mapa vão sempre à rede.
-const VERSAO = 'cestou-v3';
+const VERSAO = 'cestou-v4';
 const CASCA = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/api.js', './js/config.js', './js/format.js', './js/grafico.js', './js/local.js', './js/mapa.js',

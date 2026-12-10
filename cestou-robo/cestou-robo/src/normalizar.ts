@@ -148,5 +148,6 @@ export function paraLinha(o: OfertaColetada): LinhaPreco | null {
     url: o.url,
     promo_ate: dataIso(o.promoAte),
     so_site: o.soSite,
+    imagem_url: o.imagemUrl?.trim() || null,
   };
 }

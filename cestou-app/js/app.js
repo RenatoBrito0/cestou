@@ -9,6 +9,13 @@ import { criarMapa } from './mapa.js';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const tela = $('#tela');
+// Miniatura do produto (imagem do cadastro da rede). Sem imagem, ou se ela falhar, fica um quadrado vazio.
+const miniatura = (url, classe) => {
+  const u = f.urlImagem(url);
+  return u
+    ? `<img class="${classe}" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src');this.classList.add('vazia')">`
+    : `<span class="${classe} vazia" aria-hidden="true"></span>`;
+};
 const campoBusca = $('#q');
 
 const estado = {
@@ -235,9 +242,11 @@ function desenharResultados() {
     const cont = f.conteudo(p.conteudo_qtd, p.conteudo_un);
     const ref = f.precoRef(p.menor_preco_ref, p.un_ref);
     return `<li><a class="prod" href="#/produto/${encodeURIComponent(p.produto_id)}">
+      ${miniatura(p.imagem_url, 'prod-img')}
       <div class="prod-info">
         <span class="prod-nome">${esc(p.nome)}</span>
         <span class="prod-meta">${[p.marca, cont, p.por_peso ? 'preço por kg' : ''].filter(Boolean).map(esc).join(' · ')}</span>
+        ${p.categoria ? `<span class="prod-cat">${esc(p.categoria)}</span>` : ''}
       </div>
       <div class="prod-preco">
         ${p.menor_preco != null
@@ -263,8 +272,11 @@ async function telaRanking(produtoId) {
     if (!location.hash.startsWith(`#/produto/${encodeURIComponent(produtoId)}`)) return; // usuário saiu
     const cont = prod ? f.conteudo(prod.conteudo_qtd, prod.conteudo_un) : '';
     $('#cab').innerHTML = `<header class="cab-prod">
-        <h1>${esc(prod?.nome ?? 'Produto')}</h1>
-        <p>${[prod?.marca, cont].filter(Boolean).map(esc).join(' · ')}</p>
+        ${miniatura(prod?.imagem_url, 'cab-img')}
+        <div>
+          <h1>${esc(prod?.nome ?? 'Produto')}</h1>
+          <p>${[prod?.marca, cont, prod?.categoria].filter(Boolean).map(esc).join(' · ')}</p>
+        </div>
       </header>
       <div class="seg" role="group" aria-label="Ordenar">
         <button data-o="preco" aria-pressed="${estado.ordem === 'preco'}">Menor preço</button>

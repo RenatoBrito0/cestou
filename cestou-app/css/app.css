@@ -84,6 +84,11 @@ main { padding: 14px max(14px, env(safe-area-inset-left)) 32px; display: flex; f
 .prod-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .prod-nome { font-weight: 600; }
 .prod-meta { font-size: 13px; color: var(--apagado); }
+.prod-cat { font-size: 11px; color: var(--apagado); text-transform: uppercase; letter-spacing: .03em; }
+.prod-img, .cab-img { flex: none; display: block; border-radius: 10px; background: var(--sup); object-fit: contain; }
+.prod-img { width: 52px; height: 52px; }
+.cab-img { width: 72px; height: 72px; box-shadow: var(--sombra); }
+.prod-img.vazia, .cab-img.vazia { background: var(--fundo); box-shadow: inset 0 0 0 1px var(--linha); }
 .prod-preco { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; }
 .prod-preco .de { font-size: 11px; color: var(--apagado); }
 .prod-preco .preco { font: 700 17px var(--f-titulo); color: var(--melhor); }
@@ -91,6 +96,7 @@ main { padding: 14px max(14px, env(safe-area-inset-left)) 32px; display: flex; f
 .nlojas { font-size: 11px; color: var(--apagado); }
 
 /* Ranking */
+.cab-prod { display: flex; gap: 12px; align-items: center; }
 .cab-prod h1 { font: 700 19px var(--f-titulo); margin: 4px 0 2px; }
 .cab-prod p { margin: 0; color: var(--apagado); font-size: 14px; }
 .ranking { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }

@@ -111,3 +111,14 @@ export function limparCep(v) {
   const d = String(v ?? '').replace(/\D/g, '');
   return d.length === 8 ? d : null;
 }
+
+// Só aceita imagem por https (vem do cadastro do produto, coletado do site da rede).
+export function urlImagem(v) {
+  if (!v) return null;
+  try {
+    const u = new URL(String(v).trim());
+    return u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}

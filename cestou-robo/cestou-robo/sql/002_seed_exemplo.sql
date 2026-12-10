@@ -15,8 +15,8 @@
 -- Ritmo: o Atacadão devolve 429 com poucas chamadas seguidas -> 4 s entre requisições.
 -- Custo: 1 busca por termo + 1 consulta de preço por produto novo
 -- (146 termos x 5 produtos ~ 700 chamadas ~ 50 min por filial; produtos repetidos são pulados).
--- Sellers: atacadaobr295 (polo Sul/Oeste: Ceilândia, Taguatinga, Águas Lindas), atacadaobr61 (polo Norte),
--- atacadaobr343 (validado no 1º teste; só é coletado quando houver loja com esse id no 006).
+-- Sellers (um por filial, preços diferentes): atacadaobr295 (Taguatinga), atacadaobr232 (Águas Lindas),
+-- atacadaobr61 (Asa Norte), atacadaobr343 (validado no 1º teste; só é coletado quando houver loja com esse id no 006).
 -- Rodem um seller por vez (o coletor já faz isso): dois em paralelo dobram o risco de 429.
 insert into coleta_config (rede_id, id_externo_loja, config)
 select r.id, s.seller, '{
@@ -29,7 +29,7 @@ select r.id, s.seller, '{
   "limiteVariacao": 0.5,
   "consultas": []
 }'::jsonb
-  from redes r cross join (values ('atacadaobr295'), ('atacadaobr61'), ('atacadaobr343')) s(seller)
+  from redes r cross join (values ('atacadaobr295'), ('atacadaobr232'), ('atacadaobr61'), ('atacadaobr343')) s(seller)
  where r.slug = 'atacadao'
 on conflict (rede_id, id_externo_loja) do update set config = excluded.config;
 

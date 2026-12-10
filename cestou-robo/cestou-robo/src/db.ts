@@ -78,7 +78,29 @@ export async function registrar(
     'select * from cestou_registrar_coleta($1, $2::uuid[], $3::jsonb, $4::numeric)',
     [redeId, lojaIds, JSON.stringify(linhas), limiteVariacao],
   );
+  await completarCadastro(redeId, linhas);
   return rows[0] ?? { novos: 0, alterados: 0, iguais: 0, suspeitos: 0 };
+}
+
+/**
+ * Foto e categoria do produto (008): preenche só o que está vazio, nunca troca o que já foi gravado.
+ * Casa pelo produtos_rede, como o upsert. Um lote por chamada.
+ */
+async function completarCadastro(redeId: string, linhas: LinhaPreco[]): Promise<void> {
+  const extras = linhas
+    .filter((l) => l.imagem_url || l.categoria)
+    .map((l) => ({ id: l.id_externo_produto, img: l.imagem_url ?? null, cat: l.categoria ?? null }));
+  if (!extras.length) return;
+  await pool.query(
+    `update produtos p
+        set imagem_url = coalesce(p.imagem_url, x.img),
+            categoria  = coalesce(p.categoria, x.cat)
+       from jsonb_to_recordset($2::jsonb) as x(id text, img text, cat text)
+       join produtos_rede pr on pr.rede_id = $1 and pr.id_externo_produto = x.id
+      where p.id = pr.produto_id
+        and ((p.imagem_url is null and x.img is not null) or (p.categoria is null and x.cat is not null))`,
+    [redeId, JSON.stringify(extras)],
+  );
 }
 
 /** Termos de busca da lista essencial (cesta_itens), do mais importante para o menos. */

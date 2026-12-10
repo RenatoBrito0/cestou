@@ -16,6 +16,7 @@ export interface OfertaColetada {
   url: string | null;
   promoAte: string | null;           // fim da promoção (ISO); depois disso o preço sai do ranking
   soSite: boolean;                   // preço exclusivo do e-commerce (não vale na loja física)
+  imagemUrl?: string | null;         // foto do produto (URL do CDN da rede)
 }
 
 /** Linha enviada para a função cestou_registrar_coleta (snake_case = jsonb). */
@@ -40,6 +41,7 @@ export interface LinhaPreco {
   url: string | null;
   promo_ate: string | null;
   so_site: boolean;
+  imagem_url?: string | null;
 }
 
 /** Onde está cada campo no JSON de um site que não é VTEX. Caminhos tipo "data.items[0].price". */

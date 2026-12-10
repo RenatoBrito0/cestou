@@ -60,3 +60,13 @@ test('CEP e rota', () => {
   assert.equal(f.limparCep('7221'), null);
   assert.equal(f.urlRota(-15.8, -48.1), 'https://www.google.com/maps/dir/?api=1&destination=-15.8,-48.1');
 });
+
+test('urlImagem: só https; o resto vira null', () => {
+  assert.equal(f.urlImagem('https://atacadaobr.vtexassets.com/arquivos/ids/1/g.png?v=1'), 'https://atacadaobr.vtexassets.com/arquivos/ids/1/g.png?v=1');
+  assert.equal(f.urlImagem('http://exemplo.com/a.png'), null);
+  assert.equal(f.urlImagem('javascript:alert(1)'), null);
+  assert.equal(f.urlImagem('data:image/png;base64,AAAA'), null);
+  assert.equal(f.urlImagem(''), null);
+  assert.equal(f.urlImagem(null), null);
+  assert.equal(f.urlImagem('nao é url'), null);
+});

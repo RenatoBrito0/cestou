@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { canalAtacadao, combinaComTermo, eanDaDescricao, mapearProdutoAtacadao, urlProdutoAtacadao, type FsProduct } from './fontes/atacadao.js';
 import { mapearPagina } from './fontes/jsonConfiguravel.js';
+import { paraLinha } from './normalizar.js';
 import type { MapaCampos } from './tipos.js';
 
 test('channel do Atacadão: regionId = base64("SW#<seller>")', () => {
@@ -104,4 +105,21 @@ test('Atacadão: EAN oficial vem da descrição HTML, não do gtin interno', () 
     offers: { offers: [{ price: 30, minQuantity: 1, seller: { identifier: 'atacadaobr295' } }] },
   } as FsProduct, 'atacadaobr295');
   assert.equal(o?.gtinBruto, '5601216120152');
+});
+
+test('Atacadão: imagem (image[0].url) e categoria (penúltimo nível do breadcrumb) vão para a oferta e a linha', () => {
+  const o = mapearProdutoAtacadao({
+    ...heineken,
+    image: [{ url: 'https://atacadaobr.vtexassets.com/arquivos/ids/2250293/g.jpg.png?v=1', alternateName: '' }],
+    breadcrumbList: { itemListElement: [
+      { item: '/bebidas/', name: 'Bebidas', position: 1 },
+      { item: '/bebidas/cervejas/cerveja-pilsen/', name: 'Cerveja pilsen', position: 2 },
+      { item: '/cerveja-heineken-330ml/p', name: 'Cerveja Heineken 330ml', position: 3 },
+    ] },
+  } as FsProduct, 'atacadaobr343')!;
+  assert.equal(o.imagemUrl, 'https://atacadaobr.vtexassets.com/arquivos/ids/2250293/g.jpg.png?v=1');
+  assert.equal(o.categoria, 'Cerveja pilsen');
+  assert.equal(paraLinha(o)?.imagem_url, o.imagemUrl);
+  // sem imagem -> null (não string vazia)
+  assert.equal(mapearProdutoAtacadao({ ...heineken, image: [] } as FsProduct, 'atacadaobr343')!.imagemUrl, null);
 });

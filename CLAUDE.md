@@ -7,7 +7,7 @@
 
 ## Estrutura
 
-- `cestou-robo/cestou-robo/`: robô de coleta (Node/TypeScript) e SQL do Supabase (`sql/001` a `007`; ordem de execução: 001, 003, 004, 005, 006, 002, 007). O `007` dá os GRANTs: projetos novos do Supabase não liberam as tabelas para a API sozinhos.
+- `cestou-robo/cestou-robo/`: robô de coleta (Node/TypeScript) e SQL do Supabase (`sql/001` a `008`; ordem de execução: 001, 003, 004, 005, 006, 002, 007, 008). O `007` dá os GRANTs: projetos novos do Supabase não liberam as tabelas para a API sozinhos. O `008` cria `produtos.imagem_url` e faz `cestou_buscar` devolver imagem e categoria (rode antes de publicar o app).
 - `cestou-app/`: Web App (PWA) de Busca + Ranking por filial + Histórico. Estático, sem build. Fala com o Supabase pelas RPCs `cestou_buscar`, `cestou_ranking` e `cestou_historico` e lê as tabelas públicas `produtos` e `lojas` (pinos do mapa). Mapa: Leaflet + OpenStreetMap via CDN.
 - `cestou.html` / `Cestou v2.html`: protótipo navegável com dados fictícios (referência visual).
 - `Cestou-contexto.md`: regras de produto e identidade visual.

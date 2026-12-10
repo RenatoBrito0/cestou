@@ -26,16 +26,19 @@ on conflict (slug) do update set plataforma = excluded.plataforma, site = coales
 with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (values
   -- Atacadão (Carrefour). Atenção: "Atacadão Dia a Dia" é OUTRA rede.
   -- Sellers confirmados em 09/12/2026 pelo seletor de CEP do site:
-  --   atacadaobr295 = polo Sul/Oeste DF (CEPs do Recanto das Emas e SIA/Guará): base de Ceilândia, Samambaia, Taguatinga e Águas Lindas
-  --   atacadaobr61  = polo Norte DF (Asa Norte, CEP 70770-110)
+  --   atacadaobr295 = Taguatinga
+  --   atacadaobr232 = Águas Lindas (CEP 72874-190; conferido na BrowserProductQuery em 10/12/2026)
+  --     ATENÇÃO: no ViaCEP, 72874-190 é "Rodovia BR-040, Valparaíso de Goiás" (CEPs de Águas Lindas começam com 729).
+  --     Se o 232 for o Atacadão de Valparaíso, esta linha precisa de nome/coordenada de Valparaíso (confirmar no pickup-points).
+  --   atacadaobr61  = Asa Norte (CEP 70770-110)
   --   atacadaobr343 = validado no 1º teste, filial física ainda não identificada (só tem config no 002, sem loja aqui)
-  -- Várias fachadas no mesmo seller recebem o MESMO preço (o do e-commerce daquele polo).
+  -- Cada filial tem o PRÓPRIO seller, com preço e sortimento próprios (ex.: Arroz Butuí 5kg R$ 21,99 no 232).
   ('atacadao',    'atacadaobr295', 'Atacadão Ceilândia',              'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0::float8, 0::float8),
       -- OpenStreetMap (10/12/2026): NÃO há Atacadão (Carrefour) em Ceilândia; o da QNN 9 é "Atacadão Dia a Dia", OUTRA rede.
       -- Fica sem coordenada (fora do ranking) até alguém confirmar que existe. O de Taguatinga (Av. Elmo Serejo) fica a 3-6 km do centro de Ceilândia.
   ('atacadao',    'atacadaobr295', 'Atacadão Taguatinga/Águas Claras','Av. Elmo Serejo, SIG Taguatinga', 'Taguatinga', 'DF', 'PREENCHER', 'PREENCHER', -15.83256, -48.08091),
       -- coordenada: OpenStreetMap way/47158549 (10/12/2026)
-  ('atacadao',    'atacadaobr295', 'Atacadão Águas Lindas',           'Alameda Buenos Aires, Mansões Olinda', 'Águas Lindas de Goiás', 'GO', 'PREENCHER', 'PREENCHER', -15.73643, -48.27273),
+  ('atacadao',    'atacadaobr232', 'Atacadão Águas Lindas',           'Alameda Buenos Aires, Mansões Olinda', 'Águas Lindas de Goiás', 'GO', 'PREENCHER', 'PREENCHER', -15.73643, -48.27273),
       -- coordenada: OpenStreetMap way/973590354 (10/12/2026)
   ('atacadao',    'atacadaobr61',  'Atacadão Asa Norte',            'Setor Terminal Norte', 'Brasília', 'DF', '70770110', 'PREENCHER', -15.73497, -47.90485),
       -- coordenada: OpenStreetMap way/208868386. Fora da área do piloto: só entra no ranking com raio que alcance a Asa Norte
