@@ -42,8 +42,20 @@ test('Atacadão: outra filial / sem oferta -> descartado; exclusivo e-commerce; 
   const kg = mapearProdutoAtacadao({ ...heineken, name: 'Tomate', measurementUnit: 'kg', unitMultiplier: 0.5,
     offers: { offers: [{ price: 3.5, minQuantity: 1, seller: { identifier: 'x' } }] } }, 'x')!;
   assert.equal(kg.porPeso, true);
-  assert.equal(kg.preco, 7); // R$ 3,50 por 0,5 kg = R$ 7,00/kg
   assert.equal(kg.precoAtacado, null);
+});
+
+// Resposta real da BrowserProductQuery (sku 41986, seller atacadaobr295, 10/12/2026):
+// price 6.49 com measurementUnit "kg" e unitMultiplier 0.15. O preço JÁ É por kg; o 0,15 é só o
+// passo de quantidade (~1 banana). Dividir dava R$ 43,27/kg (e R$ 72,67/kg no canal padrão do site).
+test('Atacadão: item por peso usa o preço por kg como vem (não divide pelo unitMultiplier)', () => {
+  const banana = mapearProdutoAtacadao({
+    id: '41986', sku: '41986', name: 'Banana Prata Quilo', measurementUnit: 'kg', unitMultiplier: 0.15,
+    offers: { offers: [{ price: 6.49, listPrice: 6.49, minQuantity: 1, seller: { identifier: 'atacadaobr295' } }] },
+  } as FsProduct, 'atacadaobr295')!;
+  assert.equal(banana.porPeso, true);
+  assert.equal(banana.preco, 6.49);
+  assert.equal(banana.precoLista, 6.49);
 });
 
 test('JSON real salvo do Atacadão (se existir em exemplos/)', { skip: !existsSync('exemplos/atacadao-produto.json') }, () => {

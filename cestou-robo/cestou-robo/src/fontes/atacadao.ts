@@ -72,9 +72,9 @@ export function mapearProdutoAtacadao(p: FsProduct | null | undefined, seller: s
   const atac = doSeller.filter((o) => (o.minQuantity ?? 1) > 1).sort((a, b) => a.price! - b.price!)[0];
   const base = unit ?? atac!;
 
-  // Itens por peso: o preço vale para unitMultiplier kg (ex.: 0,5) -> converte para R$/kg
+  // Itens por peso: o preço JÁ VEM por kg. O unitMultiplier (ex.: 0,15 na banana) é só o passo de
+  // quantidade no carrinho, não a base do preço (conferido com a resposta real em 10/12/2026).
   const porPeso = (p.measurementUnit ?? '').toLowerCase() === 'kg';
-  const mult = porPeso && p.unitMultiplier && p.unitMultiplier > 0 ? p.unitMultiplier : 1;
   const crumbs = p.breadcrumbList?.itemListElement ?? [];
   const categoria = crumbs.length > 1 ? crumbs[crumbs.length - 2]?.name ?? null : null;
   const caminho = crumbs.at(-1)?.item;
@@ -89,9 +89,9 @@ export function mapearProdutoAtacadao(p: FsProduct | null | undefined, seller: s
     marca: p.brand?.name ?? null,
     categoria,
     porPeso,
-    preco: base.price! / mult,
-    precoLista: base.listPrice ? base.listPrice / mult : null,
-    precoAtacado: unit && atac ? atac.price! / mult : null,
+    preco: base.price!,
+    precoLista: base.listPrice || null,
+    precoAtacado: unit && atac ? atac.price! : null,
     qtdMinAtacado: unit && atac ? atac.minQuantity ?? null : null,
     limiteMaximoUnidades: null,
     disponivel: doSeller.some(disponivel),
@@ -168,15 +168,24 @@ export function criarFonteAtacadao(alvo: Alvo): Fonte {
       for (const sku of skus) {
         if (ofertas.length >= porTermo) break;
         jaVistos.add(sku);
-        const r = await getJson<{ data?: { product?: FsProduct }; errors?: unknown[] }>(
-          urlProdutoAtacadao(baseUrl, sku, seller, sc),
-          { limitador: lim, headers },
-        );
-        const o = mapearProdutoAtacadao(r.data?.product, seller, baseUrl);
-        if (!o && process.env.DEBUG_FONTE) console.log(`[atacadao] sku ${sku}: sem preço no seller ${seller}`);
+        const o = await precoDoSku(sku);
         if (o) ofertas.push({ ...o, gtinBruto: eanPorSku.get(sku) || o.gtinBruto });
       }
       return { ofertas, temMais: achados.length === CANDIDATOS && ofertas.length < porTermo };
     },
+
+    // Reconferir: só a consulta de preço (1 chamada por produto), sem a busca legada.
+    // O EAN não importa aqui: o banco casa pelo produtos_rede (id_externo_produto) antes do GTIN.
+    reconferirProduto: precoDoSku,
   };
+
+  async function precoDoSku(sku: string): Promise<OfertaColetada | null> {
+    const r = await getJson<{ data?: { product?: FsProduct }; errors?: unknown[] }>(
+      urlProdutoAtacadao(baseUrl, sku, seller, sc),
+      { limitador: lim, headers },
+    );
+    const o = mapearProdutoAtacadao(r.data?.product, seller, baseUrl);
+    if (!o && process.env.DEBUG_FONTE) console.log(`[atacadao] sku ${sku}: sem preço no seller ${seller}`);
+    return o;
+  }
 }
