@@ -61,6 +61,7 @@ create index if not exists lojas_ativas_geo on lojas (lat, lng) where ativa;
 --  * depois, o mais recente;
 --  * promoção vencida (promo_ate no passado) sai até a próxima coleta.
 -- ---------------------------------------------------------------------
+-- ATENÇÃO: o 009 refaz esta view com "not so_atacado". Se rodar o 005 de novo, rode o 009 depois.
 create or replace view v_preco_vigente with (security_invoker = true) as
 select distinct on (pc.loja_id, pc.produto_id) pc.*
   from precos pc

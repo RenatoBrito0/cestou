@@ -123,3 +123,21 @@ test('Atacadão: imagem (image[0].url) e categoria (penúltimo nível do breadcr
   // sem imagem -> null (não string vazia)
   assert.equal(mapearProdutoAtacadao({ ...heineken, image: [] } as FsProduct, 'atacadaobr343')!.imagemUrl, null);
 });
+
+test('Atacadão: só oferta de 6+ (sem unitário) -> soAtacado, fora do ranking unitário', () => {
+  const butui: FsProduct = {
+    id: '13715', sku: '13715', name: 'Arroz Butuí Agulhinha - Tipo 1 5kg',
+    offers: { offers: [{ availability: 'available', price: 21.99, listPrice: 21.99, minQuantity: 6, seller: { identifier: 'atacadaobr232' } }] },
+  };
+  const o = mapearProdutoAtacadao(butui, 'atacadaobr232')!;
+  assert.equal(o.soAtacado, true);
+  assert.equal(o.preco, 21.99);
+  assert.equal(o.precoAtacado, 21.99);
+  assert.equal(o.qtdMinAtacado, 6);
+  assert.equal(paraLinha(o).so_atacado, true);
+
+  // Com unitário, nada muda
+  const h = mapearProdutoAtacadao(heineken, 'atacadaobr343')!;
+  assert.equal(h.soAtacado, false);
+  assert.equal(paraLinha(h).so_atacado, false);
+});

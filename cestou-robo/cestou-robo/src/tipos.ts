@@ -16,6 +16,7 @@ export interface OfertaColetada {
   url: string | null;
   promoAte: string | null;           // fim da promoção (ISO); depois disso o preço sai do ranking
   soSite: boolean;                   // preço exclusivo do e-commerce (não vale na loja física)
+  soAtacado?: boolean;               // só vende a partir de N unidades (sem preço unitário): fica fora do ranking unitário
   imagemUrl?: string | null;         // foto do produto (URL do CDN da rede)
 }
 
@@ -41,6 +42,7 @@ export interface LinhaPreco {
   url: string | null;
   promo_ate: string | null;
   so_site: boolean;
+  so_atacado: boolean;
   imagem_url?: string | null;
 }
 

@@ -92,13 +92,16 @@ export function mapearProdutoAtacadao(p: FsProduct | null | undefined, seller: s
     porPeso,
     preco: base.price!,
     precoLista: base.listPrice || null,
-    precoAtacado: unit && atac ? atac.price! : null,
-    qtdMinAtacado: unit && atac ? atac.minQuantity ?? null : null,
+    precoAtacado: atac ? atac.price! : null,
+    qtdMinAtacado: atac ? atac.minQuantity ?? null : null,
     limiteMaximoUnidades: null,
     disponivel: doSeller.some(disponivel),
     url: caminho ? `${baseUrl}${caminho}` : null,
     promoAte: null,
     soSite: p.offers?.precoExclusivoEcom === true,
+    // Sem oferta unitária (ex.: Valparaíso, Arroz Butuí só "a partir de 6"): o preço é de atacado.
+    // Guarda, mas marca: o ranking unitário não mistura preço de 6+ com preço de 1 un. (regra 4).
+    soAtacado: !unit,
     imagemUrl: p.image?.find((i) => i.url)?.url ?? null,
   };
 }

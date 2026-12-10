@@ -7,7 +7,7 @@
 
 ## Estrutura
 
-- `cestou-robo/cestou-robo/`: robô de coleta (Node/TypeScript) e SQL do Supabase (`sql/001` a `008`; ordem de execução: 001, 003, 004, 005, 006, 002, 007, 008). O `007` dá os GRANTs: projetos novos do Supabase não liberam as tabelas para a API sozinhos. O `008` cria `produtos.imagem_url` e faz `cestou_buscar` devolver imagem e categoria (rode antes de publicar o app).
+- `cestou-robo/cestou-robo/`: robô de coleta (Node/TypeScript) e SQL do Supabase (`sql/001` a `009`; ordem de execução: 001, 003, 004, 005, 006, 002, 007, 008, 009). O `007` dá os GRANTs: projetos novos do Supabase não liberam as tabelas para a API sozinhos. O `008` cria `produtos.imagem_url` e faz `cestou_buscar` devolver imagem e categoria (rode antes de publicar o app). O `009` cria `precos.so_atacado` e tira esses preços de `v_preco_vigente` (se rodar o `005` de novo, rode o `009` depois).
 - `cestou-app/`: Web App (PWA) de Busca + Ranking por filial + Histórico. Estático, sem build. Fala com o Supabase pelas RPCs `cestou_buscar`, `cestou_ranking` e `cestou_historico` e lê as tabelas públicas `produtos` e `lojas` (pinos do mapa). Mapa: Leaflet + OpenStreetMap via CDN.
 - `cestou.html` / `Cestou v2.html`: protótipo navegável com dados fictícios (referência visual).
 - `Cestou-contexto.md`: regras de produto e identidade visual.
@@ -17,7 +17,7 @@
 1. Preço exclusivo de e-commerce (`so_site`) vai para o fim, sem selo "Mais barato" e sem diferença em R$.
 2. Promoção vencida (`promo_ate` no passado) sai do ranking até a próxima coleta.
 3. Preço manual, de nota fiscal ou de relato dos últimos 3 dias vence o preço do site.
-4. O ranking ordena pelo preço normal (unitário). O preço de atacado aparece só no card.
+4. O ranking ordena pelo preço normal (unitário). O preço de atacado aparece só no card. Preço que só existe a partir de N unidades (sem unitário na filial, ex.: Valparaíso) fica fora da busca e do ranking (`precos.so_atacado`).
 
 ## Escopo do MVP (aprovado)
 
