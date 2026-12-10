@@ -32,7 +32,7 @@ const etiqueta = (v, classe = '') => {
 const estado = {
   local: loc.carregar() ?? { ...LOCAL_PADRAO },
   q: sessionStorage.getItem('cestou.q') ?? '',
-  categoria: null,   // chip de categoria escolhido no Início ({ rotulo, categorias })
+  categoria: null,   // chip de departamento escolhido no Início ({ rotulo, departamento, com, sem })
   fardos: false,
   resultados: [],
   produtos: new Map(), // id -> produto (vindo da busca), para o cabeçalho do ranking
@@ -166,7 +166,7 @@ function telaInicio() {
     if (!b) return;
     const chip = CHIPS_INICIO[Number(b.dataset.chip)];
     estado.resultados = [];
-    if (chip.categorias) {
+    if (chip.departamento) {
       estado.categoria = chip;
     } else {
       estado.categoria = null;
@@ -400,7 +400,7 @@ async function buscarAgora() {
   try {
     const { lat, lng, raio } = estado.local;
     const rows = cat
-      ? await api.buscarCategorias({ categorias: cat.categorias, lat, lng, raio }, ctrl.signal)
+      ? await api.buscarDepartamento({ departamento: cat.departamento, com: cat.com, sem: cat.sem, lat, lng, raio }, ctrl.signal)
       : await api.buscar({ q, lat, lng, raio, fardos: estado.fardos }, ctrl.signal);
     if (ctrl.signal.aborted) return;
     estado.resultados = rows;

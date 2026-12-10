@@ -4,7 +4,7 @@
 --   cestou_lojas_perto       mercados monitorados no raio (Início)
 --   cestou_loja_precos       preços de uma filial (tela da loja)
 --   cestou_quedas            quedas reais: preço atual x média dos últimos 30 dias (Início)
---   cestou_buscar_categorias chips "Limpeza" / "Higiene" (grupo de categorias)
+--   cestou_buscar_departamento chips do Início por departamento (Limpeza, Higiene, Ovos...)
 --   cestou_comparar_cesta    lista de compras: melhor preço de cada item em cada filial
 --   cestou_enviar_nfce       QR Code da NFC-e (DF/GO) entra numa fila; a leitura da nota vem depois
 --   cestou_reportar_preco    "preço diferente na gôndola": vai para conferência da equipe
@@ -109,25 +109,29 @@ language sql stable security invoker as $$
 $$;
 
 -- ---------------------------------------------------------------------
--- 4) Busca por grupo de categorias (as do Atacadão são finas: "Detergente",
---    "Creme dental"...). p_padroes = trechos sem acento, ex.: {detergente,amaciante}.
+-- 4) Busca por departamento (produtos.categoria: Grãos, Mercearia, Laticínios, Carnes e Ovos,
+--    Limpeza, Higiene; o robô grava pela prateleira oficial do Atacadão, o 011 normaliza os antigos).
+--    p_com / p_sem: começos de nome sem acento que o chip quer ou não quer, ex.:
+--    "Ovos" = Carnes e Ovos com {ovo}; "Frango e Carne" = Carnes e Ovos sem {ovo}.
 --    Mesmas colunas do cestou_buscar (o app desenha igual).
 -- ---------------------------------------------------------------------
-create or replace function cestou_buscar_categorias(
-  p_padroes text[], p_lat float8, p_lng float8, p_raio_km float8 default 10, p_limite int default 60)
+drop function if exists cestou_buscar_categorias(text[], float8, float8, float8, int);
+create or replace function cestou_buscar_departamento(
+  p_departamento text, p_lat float8, p_lng float8, p_raio_km float8 default 10,
+  p_com text[] default null, p_sem text[] default null, p_limite int default 60)
 returns table (produto_id uuid, nome text, marca text, gtin text,
                conteudo_qtd numeric, conteudo_un text, por_peso boolean,
                lojas int, menor_preco numeric, menor_preco_ref numeric, un_ref text,
                visto_em timestamptz, imagem_url text, categoria text)
 language sql stable security invoker as $$
-  with pad as (
-    select array_agg('%' || cestou_sem_acento(x) || '%') as padroes
-      from unnest(p_padroes) x
-     where length(trim(x)) >= 3
-  ), perto as (
+  with perto as (
     select l.id from lojas l
      where l.ativa and l.lat is not null
        and cestou_dist_km(p_lat, p_lng, l.lat, l.lng) <= p_raio_km
+  ), com as (
+    select array_agg(cestou_sem_acento(trim(x)) || '%') as p from unnest(p_com) x where trim(x) <> ''
+  ), sem as (
+    select array_agg(cestou_sem_acento(trim(x)) || '%') as p from unnest(p_sem) x where trim(x) <> ''
   )
   select p.id, p.nome, p.marca, p.gtin, p.conteudo_qtd, p.conteudo_un, p.por_peso,
          count(distinct v.loja_id)::int,
@@ -137,14 +141,15 @@ language sql stable security invoker as $$
               then p.conteudo_un end,
          max(v.coletado_em), p.imagem_url, p.categoria
     from produtos p
-    cross join pad
+    cross join com cross join sem
     join v_preco_vigente v on v.produto_id = p.id
     join perto             on perto.id = v.loja_id
-   where pad.padroes is not null
-     and cestou_sem_acento(coalesce(p.categoria, '')) like any (pad.padroes)
+   where p.categoria = p_departamento
+     and (com.p is null or p.nome_busca like any (com.p))
+     and (sem.p is null or not (p.nome_busca like any (sem.p)))
      and not p.embalagem_fechada
    group by p.id
-   order by p.categoria, min(v.preco_atual) asc
+   order by min(v.preco_atual) asc
    limit least(p_limite, 100)
 $$;
 
@@ -297,7 +302,7 @@ do $$ begin
     execute 'grant execute on function cestou_lojas_perto(float8, float8, float8) to anon, authenticated';
     execute 'grant execute on function cestou_loja_precos(uuid, text, int) to anon, authenticated';
     execute 'grant execute on function cestou_quedas(float8, float8, float8, int) to anon, authenticated';
-    execute 'grant execute on function cestou_buscar_categorias(text[], float8, float8, float8, int) to anon, authenticated';
+    execute 'grant execute on function cestou_buscar_departamento(text, float8, float8, float8, text[], text[], int) to anon, authenticated';
     execute 'grant execute on function cestou_comparar_cesta(jsonb, float8, float8, float8, int) to anon, authenticated';
     execute 'grant execute on function cestou_enviar_nfce(text, uuid) to anon, authenticated';
     execute 'grant execute on function cestou_reportar_preco(uuid, uuid, numeric, uuid, text) to anon, authenticated';

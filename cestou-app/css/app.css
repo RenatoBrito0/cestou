@@ -187,7 +187,7 @@ svg.i.coroa { width: 16px; height: 16px; color: #F59E0B; fill: #FDE68A; stroke-w
   box-shadow: var(--sombra); text-align: center; }
 
 /* Início */
-.atalhos { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 2px 14px 4px; scrollbar-width: none; }
+.atalhos { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 2px 14px 4px; scrollbar-width: none; }
 .atalhos::-webkit-scrollbar { display: none; }
 .atalhos .chip { flex: none; padding: 10px 16px; font-size: 15px; }
 .secao { display: flex; flex-direction: column; gap: 8px; }

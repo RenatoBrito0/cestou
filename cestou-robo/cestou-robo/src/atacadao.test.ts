@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { canalAtacadao, combinaComTermo, eanDaDescricao, mapearProdutoAtacadao, urlProdutoAtacadao, type FsProduct } from './fontes/atacadao.js';
+import { canalAtacadao, eanDaDescricao, mapearProdutoAtacadao, urlProdutoAtacadao, type FsProduct } from './fontes/atacadao.js';
 import { mapearPagina } from './fontes/jsonConfiguravel.js';
 import { paraLinha } from './normalizar.js';
 import type { MapaCampos } from './tipos.js';
@@ -83,19 +83,6 @@ test('Super Adega (Ibecom): mapa com a estrutura informada', () => {
   assert.equal(o.disponivel, true);
 });
 
-test('filtro de relevância da descoberta', () => {
-  assert.equal(combinaComTermo('arroz tipo 1 5kg', 'Arroz Camil Tipo 1 5 kg'), true);
-  assert.equal(combinaComTermo('arroz tipo 1 5kg', 'Arroz Bulnez Agulhinha Tipo 1 1kg'), false);
-  assert.equal(combinaComTermo('feijao carioca 1kg', 'Feijão Carioca Bulnez Tipo 1 1kg'), true);
-  assert.equal(combinaComTermo('oleo de soja 900ml', 'Óleo de Soja Liza 900ml'), true);
-  assert.equal(combinaComTermo('agua mineral 1,5l', 'Água Mineral Crystal 1,5L'), true);
-  assert.equal(combinaComTermo('tomate', 'Molho de Tomate Pomarola'), false);
-  assert.equal(combinaComTermo('tomate', 'Tomate Italiano kg'), true);
-  assert.equal(combinaComTermo('feijao carioca 1kg', 'Feijão Preto Bulnez Tipo 1 1kg'), false);
-  assert.equal(combinaComTermo('leite integral 1l', 'Leite UHT Integral Italac 1L'), true);
-  assert.equal(combinaComTermo('cafe po 500g', 'Café Torrado e Moído Pilão 500g'), true);
-});
-
 test('Atacadão: EAN oficial vem da descrição HTML, não do gtin interno', () => {
   assert.equal(eanDaDescricao('<ul><li> EAN: 5601216120152 </li></ul>'), '5601216120152');
   assert.equal(eanDaDescricao('<p>Cerveja pilsen 330ml</p>'), null);
@@ -107,18 +94,25 @@ test('Atacadão: EAN oficial vem da descrição HTML, não do gtin interno', () 
   assert.equal(o?.gtinBruto, '5601216120152');
 });
 
-test('Atacadão: imagem (image[0].url) e categoria (penúltimo nível do breadcrumb) vão para a oferta e a linha', () => {
+test('Atacadão: imagem (image[0].url) e departamento (pela prateleira do breadcrumb) vão para a oferta e a linha', () => {
   const o = mapearProdutoAtacadao({
     ...heineken,
     image: [{ url: 'https://atacadaobr.vtexassets.com/arquivos/ids/2250293/g.jpg.png?v=1', alternateName: '' }],
     breadcrumbList: { itemListElement: [
-      { item: '/bebidas/', name: 'Bebidas', position: 1 },
-      { item: '/bebidas/cervejas/cerveja-pilsen/', name: 'Cerveja pilsen', position: 2 },
-      { item: '/cerveja-heineken-330ml/p', name: 'Cerveja Heineken 330ml', position: 3 },
+      { item: '/mercearia/', name: 'Mercearia', position: 1 },
+      { item: '/mercearia/graos/', name: 'Grãos', position: 2 },
+      { item: '/mercearia/graos/feijao/', name: 'Feijão', position: 3 },
+      { item: '/feijao-x/p', name: 'Feijão X', position: 4 },
     ] },
   } as FsProduct, 'atacadaobr343')!;
   assert.equal(o.imagemUrl, 'https://atacadaobr.vtexassets.com/arquivos/ids/2250293/g.jpg.png?v=1');
-  assert.equal(o.categoria, 'Cerveja pilsen');
+  assert.equal(o.categoria, 'Grãos');
+  // prateleira fora da lista oficial: sem departamento (não grava categoria fina)
+  const cerveja = mapearProdutoAtacadao({ ...heineken, breadcrumbList: { itemListElement: [
+    { item: '/bebidas/cervejas/cerveja-pilsen/', name: 'Cerveja pilsen', position: 1 },
+    { item: '/cerveja-heineken-330ml/p', name: 'Cerveja Heineken 330ml', position: 2 },
+  ] } } as FsProduct, 'atacadaobr343')!;
+  assert.equal(cerveja.categoria, null);
   assert.equal(paraLinha(o)?.imagem_url, o.imagemUrl);
   // sem imagem -> null (não string vazia)
   assert.equal(mapearProdutoAtacadao({ ...heineken, image: [] } as FsProduct, 'atacadaobr343')!.imagemUrl, null);

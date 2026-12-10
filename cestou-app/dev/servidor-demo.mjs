@@ -1,6 +1,6 @@
 // Servidor de demonstração: serve o app e responde as mesmas RPCs do Supabase
 // (/rest/v1/rpc/cestou_*) com um Postgres embutido (PGlite) rodando os SQL
-// reais do robô (001, 003, 004, 005, 007-010) + dados FICTÍCIOS.
+// reais do robô (001, 003, 004, 005, 007-011) + dados FICTÍCIOS.
 //   npm run demo   ->  http://localhost:5173
 // Não use em produção: é só para ver as telas sem ter o Supabase pronto.
 import { PGlite } from '@electric-sql/pglite';
@@ -22,7 +22,7 @@ for (const f of ['001_schema.sql', '003_cesta_quarentena_reportes.sql', '004_see
   await db.exec(await readFile(join(SQL, f), 'utf8'));
 }
 await semear();
-for (const f of ['007_permissoes.sql', '008_imagem_produto.sql', '009_so_atacado.sql', '010_app_telas.sql']) {
+for (const f of ['007_permissoes.sql', '008_imagem_produto.sql', '009_so_atacado.sql', '010_app_telas.sql', '011_departamentos.sql']) {
   await db.exec(await readFile(join(SQL, f), 'utf8'));
 }
 console.log('[demo] banco pronto (dados fictícios)');
@@ -69,9 +69,13 @@ async function semear() {
     ['cerveja-fardo', 'Cerveja Lata Fardo 12x350ml', 4.2, 'l', false, 39.9],
     ['detergente-ype', 'Detergente Líquido Ypê Neutro 500ml', 0.5, 'l', false, 2.49],
     ['papel-neve', 'Papel Higiênico Folha Dupla Neve 12 Rolos', 12, 'un', false, 21.9],
+    ['frango-sadia', 'Frango Congelado Sadia Kg', 1, 'kg', true, 11.9],
+    ['manteiga-aviacao', 'Manteiga com Sal Aviação 200g', 0.2, 'kg', false, 13.9],
+    ['macarrao-renata', 'Macarrão Espaguete Renata 500g', 0.5, 'kg', false, 4.29],
   ];
-  const CATEGORIA = { arroz: 'Arroz branco', feijao: 'Feijão', cafe: 'Café torrado e moído', oleo: 'Óleo de soja', acucar: 'Açúcar',
-    leite: 'Leite integral', ovos: 'Ovos', tomate: 'Legume e vegetal', banana: 'Fruta fresca', cerveja: 'Cerveja', detergente: 'Detergente', papel: 'Folha dupla' };
+  // departamento, como o robô grava pela prateleira oficial (hortifrúti e cerveja ficam sem: fora da cesta)
+  const CATEGORIA = { arroz: 'Grãos', feijao: 'Grãos', cafe: 'Mercearia', oleo: 'Mercearia', acucar: 'Mercearia', macarrao: 'Mercearia',
+    leite: 'Laticínios', manteiga: 'Laticínios', ovos: 'Carnes e Ovos', frango: 'Carnes e Ovos', detergente: 'Limpeza', papel: 'Higiene' };
 
   const dia = 86400e3;
   const agora = Date.now();
@@ -135,7 +139,7 @@ async function semear() {
 }
 
 // ------------------------------------------------------------------ PostgREST mínimo
-const RPCS = new Set(['cestou_buscar', 'cestou_ranking', 'cestou_historico', 'cestou_buscar_categorias', 'cestou_lojas_perto',
+const RPCS = new Set(['cestou_buscar', 'cestou_ranking', 'cestou_historico', 'cestou_buscar_departamento', 'cestou_lojas_perto',
   'cestou_quedas', 'cestou_loja_precos', 'cestou_comparar_cesta', 'cestou_enviar_nfce', 'cestou_reportar_preco']);
 const TABELAS = { produtos: ['id', 'nome', 'marca', 'conteudo_qtd', 'conteudo_un', 'por_peso', 'imagem_url', 'categoria'], lojas: ['id', 'nome', 'endereco', 'lat', 'lng'] };
 

@@ -85,7 +85,7 @@ export interface Preparo {
 /** Conteúdo de coleta_config.config */
 export interface ConfigColeta {
   baseUrl: string;
-  consultas: string[];               // termos de busca, ou caminhos de categoria começando com "/"
+  consultas: string[];               // termos de busca, ou caminhos de categoria começando com "/"; vazio = padrão da fonte
   tamanhoPagina?: number;            // padrão 20
   maxPaginas?: number;               // trava por consulta, padrão 50
   intervaloMs?: number;              // pausa mínima entre requisições ao mesmo site, padrão 2500
@@ -97,8 +97,6 @@ export interface ConfigColeta {
   regionId?: string;
   cepLoja?: string;
   sellerId?: string;
-  // Atacadão (FastStore): id_externo_loja = seller; quantos produtos por termo buscar o preço
-  maxProdutosPorTermo?: number;
   // JSON configurável
   urlBusca?: string;                 // com {consulta} {pagina} {offset} {tamanho} {loja} {cep} + variáveis do preparo
   metodoBusca?: string;              // GET (padrão) ou POST (GraphQL, buscas com corpo)
@@ -107,8 +105,6 @@ export interface ConfigColeta {
   preparo?: Preparo | Preparo[];     // vários passos: ex. 1) login anônimo -> token, 2) define loja
   mapa?: MapaCampos;
   // Comum
-  usarCesta?: boolean;               // soma os termos de cesta_itens às consultas
-  maxPaginasCesta?: number;          // páginas por termo da cesta (padrão 2: busca é específica)
   limiteVariacao?: number;           // variação acima disso (0.5 = 50%) vai para quarentena
 }
 
@@ -130,6 +126,8 @@ export interface PaginaColetada {
 }
 
 export interface Fonte {
+  /** Consultas usadas quando a config não lista nenhuma (Atacadão: as prateleiras oficiais). */
+  consultasPadrao?: string[];
   preparar?(): Promise<void>;
   coletarPagina(consulta: string, pagina: number): Promise<PaginaColetada>;
   /**

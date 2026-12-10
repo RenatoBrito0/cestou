@@ -1,0 +1,225 @@
+{
+ "data": {
+  "search": {
+   "searchId": "eed07b371ea847f9958b995656854579",
+   "products": {
+    "pageInfo": {
+     "totalCount": 16
+    },
+    "edges": [
+     {
+      "node": {
+       "id": "9925",
+       "slug": "feijao-carioca-kicaldo-tipo-1-pacote-com-1kg-11874-9925",
+       "sku": "9925",
+       "measurementUnit": "un",
+       "unitMultiplier": 1,
+       "brand": {
+        "brandName": "Kicaldo",
+        "name": "Kicaldo"
+       },
+       "name": "Feijão Carioca Kicaldo Tipo 1 1kg",
+       "gtin": "11874948",
+       "isVariantOf": {
+        "productGroupID": "9925",
+        "name": "Feijão Carioca Kicaldo Tipo 1 1kg"
+       },
+       "image": [
+        {
+         "url": "https://atacadaobr.vtexassets.com/arquivos/ids/2235261/g.jpg.jpg?v=639287902624470000",
+         "alternateName": ""
+        }
+       ],
+       "offers": {
+        "highPrice": 7.99,
+        "lowPrice": 7.99,
+        "precoExclusivoEcom": false,
+        "offers": [
+         {
+          "price": 7.99,
+          "listPrice": 7.99,
+          "quantity": 1,
+          "minQuantity": 1,
+          "unitPerBox": 10,
+          "seller": {
+           "identifier": "atacadaobr14"
+          }
+         }
+        ]
+       },
+       "breadcrumbList": {
+        "itemListElement": [
+         {
+          "item": "/mercearia/",
+          "name": "Mercearia",
+          "position": 1
+         },
+         {
+          "item": "/mercearia/graos/",
+          "name": "Grãos",
+          "position": 2
+         },
+         {
+          "item": "/mercearia/graos/feijao/",
+          "name": "Feijão",
+          "position": 3
+         },
+         {
+          "item": "/feijao-carioca-kicaldo-tipo-1-pacote-com-1kg-11874-9925/p",
+          "name": "Feijão Carioca Kicaldo Tipo 1 1kg",
+          "position": 4
+         }
+        ],
+        "numberOfItems": 3
+       }
+      }
+     },
+     {
+      "node": {
+       "id": "10641",
+       "slug": "feijao-preto-kicaldo-tipo-1-pacote-com-1kg-13733-10641",
+       "sku": "10641",
+       "measurementUnit": "un",
+       "unitMultiplier": 1,
+       "brand": {
+        "brandName": "Kicaldo",
+        "name": "Kicaldo"
+       },
+       "name": "Feijão Preto Kicaldo Tipo 1 1kg",
+       "gtin": "13733981",
+       "isVariantOf": {
+        "productGroupID": "10641",
+        "name": "Feijão Preto Kicaldo Tipo 1 1kg"
+       },
+       "image": [
+        {
+         "url": "https://atacadaobr.vtexassets.com/arquivos/ids/2236606/g.jpg.jpg?v=639287911925030000",
+         "alternateName": ""
+        }
+       ],
+       "offers": {
+        "highPrice": 6.99,
+        "lowPrice": 6.99,
+        "precoExclusivoEcom": false,
+        "offers": [
+         {
+          "price": 6.99,
+          "listPrice": 6.99,
+          "quantity": 1,
+          "minQuantity": 1,
+          "unitPerBox": 10,
+          "seller": {
+           "identifier": "atacadaobr14"
+          }
+         }
+        ]
+       },
+       "breadcrumbList": {
+        "itemListElement": [
+         {
+          "item": "/mercearia/",
+          "name": "Mercearia",
+          "position": 1
+         },
+         {
+          "item": "/mercearia/graos/",
+          "name": "Grãos",
+          "position": 2
+         },
+         {
+          "item": "/mercearia/graos/feijao/",
+          "name": "Feijão",
+          "position": 3
+         },
+         {
+          "item": "/feijao-preto-kicaldo-tipo-1-pacote-com-1kg-13733-10641/p",
+          "name": "Feijão Preto Kicaldo Tipo 1 1kg",
+          "position": 4
+         }
+        ],
+        "numberOfItems": 3
+       }
+      }
+     },
+     {
+      "node": {
+       "id": "9778",
+       "slug": "feijao-carioca-da-casa-tipo-1-pacote-com-1kg-32749-9778",
+       "sku": "9778",
+       "measurementUnit": "un",
+       "unitMultiplier": 1,
+       "brand": {
+        "brandName": "Da Casa",
+        "name": "Da Casa"
+       },
+       "name": "Feijão Carioca Da Casa Tipo 1 1kg",
+       "gtin": "32749915",
+       "isVariantOf": {
+        "productGroupID": "9778",
+        "name": "Feijão Carioca Da Casa Tipo 1 1kg"
+       },
+       "image": [
+        {
+         "url": "https://atacadaobr.vtexassets.com/arquivos/ids/2242603/g.jpg.jpg?v=639287952407100000",
+         "alternateName": ""
+        }
+       ],
+       "offers": {
+        "highPrice": 6.85,
+        "lowPrice": 6.45,
+        "precoExclusivoEcom": false,
+        "offers": [
+         {
+          "price": 6.85,
+          "listPrice": 6.85,
+          "quantity": 1,
+          "minQuantity": 1,
+          "unitPerBox": 10,
+          "seller": {
+           "identifier": "atacadaobr14"
+          }
+         },
+         {
+          "price": 6.45,
+          "listPrice": 6.45,
+          "quantity": 1,
+          "minQuantity": 10,
+          "unitPerBox": 10,
+          "seller": {
+           "identifier": "atacadaobr14"
+          }
+         }
+        ]
+       },
+       "breadcrumbList": {
+        "itemListElement": [
+         {
+          "item": "/mercearia/",
+          "name": "Mercearia",
+          "position": 1
+         },
+         {
+          "item": "/mercearia/graos/",
+          "name": "Grãos",
+          "position": 2
+         },
+         {
+          "item": "/mercearia/graos/feijao/",
+          "name": "Feijão",
+          "position": 3
+         },
+         {
+          "item": "/feijao-carioca-da-casa-tipo-1-pacote-com-1kg-32749-9778/p",
+          "name": "Feijão Carioca Da Casa Tipo 1 1kg",
+          "position": 4
+         }
+        ],
+        "numberOfItems": 3
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

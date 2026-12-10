@@ -70,8 +70,10 @@ export function lojasNoMapa() {
 }
 
 // ---- telas novas (SQL 010)
-export function buscarCategorias({ categorias, lat, lng, raio }, signal) {
-  return rpc('cestou_buscar_categorias', { p_padroes: categorias, p_lat: lat, p_lng: lng, p_raio_km: raio }, signal);
+export function buscarDepartamento({ departamento, com, sem, lat, lng, raio }, signal) {
+  return rpc('cestou_buscar_departamento', {
+    p_departamento: departamento, p_com: com ?? null, p_sem: sem ?? null, p_lat: lat, p_lng: lng, p_raio_km: raio,
+  }, signal);
 }
 
 export function lojasPerto({ lat, lng, raio }) {

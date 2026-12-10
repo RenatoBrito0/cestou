@@ -1,5 +1,5 @@
 import {
-  abrirColeta, carregarAlvos, carregarIdsConhecidos, carregarTermosCesta, fecharColeta, fecharColetasOrfas, liberarTrava,
+  abrirColeta, carregarAlvos, carregarIdsConhecidos, fecharColeta, fecharColetasOrfas, liberarTrava,
   processarReportes, registrar, tentarTrava,
 } from './db.js';
 import { criarFonte } from './fontes/index.js';
@@ -11,7 +11,7 @@ const LOTE = 30;                // itens por chamada ao banco (pequeno: os dados
                                 // um processo interrompido perde pouco)
 const MAX_ERROS_SEGUIDOS = 5;   // desiste do alvo depois disso
 
-/** completa: busca os termos da cesta e consultas da config. reconferir: só o preço dos produtos já conhecidos. */
+/** completa: percorre as consultas do alvo (Atacadão: prateleiras oficiais). reconferir: só o preço dos produtos já conhecidos. */
 export type ModoColeta = 'completa' | 'reconferir';
 
 /** alvo = um seller só (id_externo_loja), usado pelo GitHub Actions para dividir a coleta por filial. */
@@ -27,10 +27,7 @@ export async function rodarColeta(modo: ModoColeta = 'completa', alvo: string | 
     if (orfas) console.log(`[robô] ${orfas} coleta(s) interrompida(s) antes marcada(s) como "falhou"`);
     const alvos = await carregarAlvos(alvo);
     if (alvo && !alvos.length) console.log(`[robô] alvo ${alvo}: sem config ativa com loja ativa, nada a coletar`);
-    const termosCesta = modo === 'completa' && alvos.some((a) => a.config.usarCesta) ? await carregarTermosCesta() : [];
-    console.log(
-      `[robô] início ${new Date().toISOString()} (modo ${modo}): ${alvos.length} alvo(s), ${termosCesta.length} termo(s) da cesta`,
-    );
+    console.log(`[robô] início ${new Date().toISOString()} (modo ${modo}): ${alvos.length} alvo(s)`);
 
     // Redes diferentes rodam em paralelo; dentro da mesma rede, uma loja por vez.
     const porRede = new Map<string, Alvo[]>();
@@ -38,7 +35,7 @@ export async function rodarColeta(modo: ModoColeta = 'completa', alvo: string | 
     const grupos = await Promise.all(
       [...porRede.values()].map(async (lista) => {
         const out: Resumo[] = [];
-        for (const a of lista) out.push(await coletarAlvo(a, termosCesta, modo));
+        for (const a of lista) out.push(await coletarAlvo(a, modo));
         return out;
       }),
     );
@@ -55,13 +52,11 @@ export async function rodarColeta(modo: ModoColeta = 'completa', alvo: string | 
   }
 }
 
-/** Consultas do alvo: as da config (maxPaginas) + termos da cesta (poucas páginas: busca específica). */
-function montarConsultas(alvo: Alvo, termosCesta: string[]): { termo: string; maxPaginas: number }[] {
+/** Consultas do alvo: as da config; se ela não lista nenhuma, as padrão da fonte (Atacadão: prateleiras oficiais). */
+export function montarConsultas(alvo: Alvo, fonte: Fonte): { termo: string; maxPaginas: number }[] {
   const c = alvo.config;
-  const out = new Map<string, number>();
-  for (const t of c.consultas ?? []) out.set(t, c.maxPaginas ?? 50);
-  if (c.usarCesta) for (const t of termosCesta) if (!out.has(t)) out.set(t, c.maxPaginasCesta ?? 2);
-  return [...out].map(([termo, maxPaginas]) => ({ termo, maxPaginas }));
+  const lista = c.consultas?.length ? c.consultas : fonte.consultasPadrao ?? [];
+  return [...new Set(lista)].map((termo) => ({ termo, maxPaginas: c.maxPaginas ?? 50 }));
 }
 
 /**
@@ -95,7 +90,7 @@ export async function reconferirIds(
   return { consultas, erros };
 }
 
-async function coletarAlvo(alvo: Alvo, termosCesta: string[], modo: ModoColeta): Promise<Resumo> {
+async function coletarAlvo(alvo: Alvo, modo: ModoColeta): Promise<Resumo> {
   const r: Resumo = {
     alvo: `${alvo.redeSlug} · ${alvo.nomeLojas}${modo === 'reconferir' ? ' (reconferir)' : ''}`,
     paginas: 0, itens: 0, novos: 0, alterados: 0, iguais: 0, suspeitos: 0, erros: 0, ms: 0, status: 'ok',
@@ -140,7 +135,7 @@ async function coletarAlvo(alvo: Alvo, termosCesta: string[], modo: ModoColeta):
       }
     }
 
-    for (const { termo: consulta, maxPaginas } of modo === 'completa' ? montarConsultas(alvo, termosCesta) : []) {
+    for (const { termo: consulta, maxPaginas } of modo === 'completa' ? montarConsultas(alvo, fonte) : []) {
       for (let p = 0; p < maxPaginas; p++) {
         let pagina: PaginaColetada;
         try {
@@ -156,9 +151,11 @@ async function coletarAlvo(alvo: Alvo, termosCesta: string[], modo: ModoColeta):
         }
         r.paginas++;
         for (const o of pagina.ofertas) {
-          if (vistos.has(o.idExternoProduto)) continue; // mesmo item em duas buscas
-          vistos.add(o.idExternoProduto);
           const linha = paraLinha(o);
+          // mesmo produto em duas prateleiras: pelo SKU da rede e, se houver, pelo EAN
+          const chaves = [`id:${o.idExternoProduto}`, ...(linha?.gtin ? [`ean:${linha.gtin}`] : [])];
+          if (chaves.some((k) => vistos.has(k))) continue;
+          chaves.forEach((k) => vistos.add(k));
           if (linha) {
             buffer.push(linha);
             r.itens++;

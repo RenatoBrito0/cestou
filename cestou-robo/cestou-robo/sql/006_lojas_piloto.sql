@@ -41,7 +41,8 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
   -- Fonte (10/12/2026): /api/checkout/pub/regions (seller por CEP) e /pickup-points (endereço e coordenadas),
   -- salvos pelo navegador em lugaresJson/, e conferidos na BrowserProductQuery (o seller devolve preço).
   --   atacadaobr8 aparece no pickup-points da Taguatinga, mas NÃO devolve preço: o seller que vende é o 14.
-  --   Recanto das Emas (CEP 72600-000): regions sem seller (não há filial lá).
+  --   Recanto das Emas: loja física SEM e-commerce (storeId 320; o regions do CEP 72600-000 não tem seller).
+--   Entra no mapa, na lista de lojas e para NFC-e/relato de gôndola; sem coleta_config (fora da matriz do Actions).
   ('atacadao', 'atacadaobr14',  'Atacadão Taguatinga',            'QNL 01, Setor L Norte, Área Especial 03', 'Taguatinga', 'DF', '72105508', 'PREENCHER', -15.8290503::float8, -48.0869397::float8),
   ('atacadao', 'atacadaobr343', 'Atacadão Taguatinga Pistão Sul', 'QS 3, Rua 420, Lote 2, Areal (Águas Claras)', 'Brasília', 'DF', '71953100', 'PREENCHER', -15.8683294, -48.0196546),
   ('atacadao', 'atacadaobr295', 'Atacadão Brasília SIA',          'SIA Trecho 14 (Guará)', 'Brasília', 'DF', '71200100', 'PREENCHER', -15.7913353, -47.9440887),
@@ -51,6 +52,8 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
       -- coordenada conferida pelo Renato (10/12/2026); a do pickup-points (-15.45496, -47.61520) caía ~25 km a nordeste
   ('atacadao', 'atacadaobr232', 'Atacadão Valparaíso',            'Rodovia BR-040', 'Valparaíso de Goiás', 'GO', '72874190', 'PREENCHER', -16.0654, -47.9789),
       -- seller pelo CEP 72874-190; coordenada conferida pelo Renato (10/12/2026). Canal de venda "2" (ver 002)
+  ('atacadao', 'loja320',       'Atacadão Recanto das Emas',      'St. Hospitalar, Lote 54 (ao lado do Corpo de Bombeiros)', 'Recanto das Emas', 'DF', '72600500', 'PREENCHER', -15.9015, -48.0776),
+      -- storeId 320, sem e-commerce: id_externo "loja320" (não é seller, nenhuma coleta_config usa)
 
   -- Super Adega: o e-commerce Ibecom sai de um único CD/matriz para o DF (o X-IB-Store-Id não muda por filial/CEP),
   -- então todas as fachadas usam '67e4246870f36a70e0746d56' e recebem o mesmo preço do site.

@@ -1,6 +1,6 @@
 /**
  * Testa o mapeamento com um JSON salvo da aba Network, sem internet e sem banco.
- *   npx tsx src/testar-mapa.ts vtex exemplos/atacadao.json
+ *   npx tsx src/testar-mapa.ts atacadao exemplos/atacadao-vitrine.json atacadaobr14
  *   npx tsx src/testar-mapa.ts json exemplos/super-adega.json exemplos/super-adega.mapa.json
  */
 import { readFileSync } from 'node:fs';
@@ -19,10 +19,13 @@ const json = JSON.parse(readFileSync(arquivo, 'utf8'));
 
 let ofertas: OfertaColetada[];
 if (plataforma === 'atacadao') {
-  // resposta(s) da BrowserProductQuery: { data: { product } } ou lista delas; 3º argumento = seller
+  // vitrine (ProductsQuery: data.search.products.edges) ou BrowserProductQuery ({ data: { product } }, ou lista delas);
+  // 3º argumento = seller
   const seller = arquivoMapa ?? 'atacadaobr343';
-  const lista: { data?: { product?: FsProduct } }[] = Array.isArray(json) ? json : [json];
-  ofertas = lista.map((r) => mapearProdutoAtacadao(r.data?.product, seller)).filter((o): o is OfertaColetada => !!o);
+  const nos: (FsProduct | undefined)[] = json.data?.search
+    ? (json.data.search.products?.edges ?? []).map((e: { node: FsProduct }) => e.node)
+    : (Array.isArray(json) ? json : [json]).map((r: { data?: { product?: FsProduct } }) => r.data?.product);
+  ofertas = nos.map((p) => mapearProdutoAtacadao(p, seller)).filter((o): o is OfertaColetada => !!o);
 } else if (plataforma === 'vtex') {
   const lista: VtexProduct[] = Array.isArray(json) ? json : [json];
   ofertas = lista.flatMap((p) => mapearVtex(p, {}));

@@ -109,8 +109,8 @@ export async function registrar(
 }
 
 /**
- * Foto e categoria do produto (008): preenche só o que está vazio, nunca troca o que já foi gravado.
- * Casa pelo produtos_rede, como o upsert. Um lote por chamada.
+ * Foto e departamento do produto. A foto só preenche o que está vazio; o departamento (Grãos, Limpeza...)
+ * vem da prateleira oficial e sempre vale o mais recente. Casa pelo produtos_rede, como o upsert. Um lote por chamada.
  */
 async function completarCadastro(redeId: string, linhas: LinhaPreco[]): Promise<void> {
   const extras = linhas
@@ -120,22 +120,13 @@ async function completarCadastro(redeId: string, linhas: LinhaPreco[]): Promise<
   await pool.query(
     `update produtos p
         set imagem_url = coalesce(p.imagem_url, x.img),
-            categoria  = coalesce(p.categoria, x.cat)
+            categoria  = coalesce(x.cat, p.categoria)
        from jsonb_to_recordset($2::jsonb) as x(id text, img text, cat text)
        join produtos_rede pr on pr.rede_id = $1 and pr.id_externo_produto = x.id
       where p.id = pr.produto_id
-        and ((p.imagem_url is null and x.img is not null) or (p.categoria is null and x.cat is not null))`,
+        and ((p.imagem_url is null and x.img is not null) or p.categoria is distinct from coalesce(x.cat, p.categoria))`,
     [redeId, JSON.stringify(extras)],
   );
-}
-
-/** Termos de busca da lista essencial (cesta_itens), do mais importante para o menos. */
-export async function carregarTermosCesta(): Promise<string[]> {
-  const { rows } = await pool.query<{ termo_busca: string }>(
-    `select termo_busca from cesta_itens where ativo
-      group by termo_busca order by min(prioridade), termo_busca`,
-  );
-  return rows.map((r) => r.termo_busca);
 }
 
 /** Aceita reportes confirmados (NFC-e, ou 2 usuários com o mesmo preço) e grava como preço. */

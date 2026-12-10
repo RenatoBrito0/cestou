@@ -4,23 +4,24 @@ Coleta os preços dos sites das redes todo dia às 06:00 (horário de Brasília)
 
 ```
 sql/001_schema.sql        tabelas, triggers de histórico, função de upsert, RLS
-sql/002_seed_exemplo.sql  cadastro de exemplo (Atacadão VTEX + Super Adega), com PREENCHER
+sql/002_seed_exemplo.sql  config de coleta (Atacadão por seller + Super Adega)
 sql/003_cesta_quarentena_reportes.sql  cesta + preço por kg/l, quarentena, comparar lista, NFC-e/reportes
 sql/004_seed_cesta.sql    146 itens iniciais da cesta (DIEESE + essenciais + hortifrúti)
 src/diff-curl.ts          compara 2 "Copy as cURL" e mostra o seletor de loja
 src/sugerir.ts            sugere produtos para cada item da cesta e mostra a cobertura
 src/index.ts              agendador (node-cron 06:00) ou execução única (--agora)
-src/coletor.ts            loop: lojas -> consultas -> páginas de 20, lote de 200 no banco, resumo
+src/coletor.ts            loop: lojas -> consultas (prateleiras) -> páginas, lote de 30 no banco, resumo
 src/http.ts               pausa entre requisições, retry com backoff, para a rede em 401/403
 src/normalizar.ts         GTIN (14 dígitos, dígito verificador), código CST- para hortifrúti
-src/fontes/vtex.ts        Atacadão/Carrefour (busca pública VTEX + região pelo CEP da loja)
+src/fontes/atacadao.ts    Atacadão: prateleiras oficiais na vitrine regional (preço da filial) + reconferir por sku
+src/fontes/vtex.ts        outras redes VTEX (busca pública + região pelo CEP da loja); nenhuma rede usa hoje
 src/fontes/jsonConfiguravel.ts  qualquer outro site: um "mapa" diz onde está cada campo
 src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e sem banco
 ```
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app) `009_so_atacado.sql` (preço só de atacado fora do ranking unitário) e `010_app_telas.sql` (telas do app: lojas perto, quedas, lista, NFC-e e relato). Troque os PREENCHER antes.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista, NFC-e e relato) e `011_departamentos.sql` (categoria = departamento). Troque os PREENCHER antes.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
@@ -28,8 +29,8 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ### Dois modos
 
-- `npm run coletar`: **completa**. Busca os 146 termos da cesta em cada filial; leva de 1 a 1h30 por seller do Atacadão.
-- `npm run reconferir`: **só o preço** dos produtos que já estão no banco para aquela filial, com 1 chamada por produto e sem a busca. Leva poucos minutos. Antes da primeira coleta completa, não há o que reconferir.
+- `npm run coletar`: **completa**. Percorre as 39 prateleiras oficiais da cesta em cada filial (Atacadão: 1 chamada por página de 50 produtos, já com o preço da filial).
+- `npm run reconferir`: **só o preço** dos produtos que já estão no banco para aquela filial, com 1 chamada por produto. Com as prateleiras, a completa ficou mais leve (~50 chamadas por filial contra centenas), então o reconferir ficou só para uso manual.
 
 O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o processo morrer no meio, a próxima execução marca a coleta interrompida como `falhou`. O processo sai com código 1 se alguma filial terminar como `falhou` ou `bloqueado`.
 
@@ -38,10 +39,10 @@ O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o proces
 | Brasília | UTC | Modo |
 |---|---|---|
 | 06h | 09:00 | completa |
-| 12h | 15:00 | reconferir |
-| 18h | 21:00 | reconferir |
+| 12h | 15:00 | completa |
+| 18h | 21:00 | completa |
 
-- **Um job por filial (seller):** o job `alvos` roda `npm run -s listar-alvos` (config ativa + loja ativa no banco) e a `matrix` roda cada seller num job próprio, no máximo 2 ao mesmo tempo. Cada job da completa leva ~1-1,5 h (limite do job: 3 h). Filial nova cadastrada no `006`/`002` entra sozinha.
+- **Um job por filial (seller):** o job `alvos` roda `npm run -s listar-alvos` (config ativa + loja ativa no banco) e a `matrix` roda cada seller num job próprio, no máximo 2 ao mesmo tempo. Cada job da completa leva ~4 min (limite do job: 2 h, folga para o reconferir manual). Filial nova cadastrada no `006`/`002` entra sozinha.
 - Localmente: `ALVO=atacadaobr14 npm run coletar` coleta só esse seller. Sem `ALVO`, coleta todos, um por vez. Travas no banco: jobs de sellers diferentes rodam juntos; o mesmo seller nunca roda duas vezes; uma coleta de tudo não roda junto com nenhum job.
 - Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo e, se quiser, um seller só.
 - As variáveis vêm só dos Repository secrets `DATABASE_URL`, `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O robô hoje usa só a `DATABASE_URL`.
@@ -117,7 +118,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria) `009` (preço só de atacado fora do ranking) e `010` (RPCs das telas Início, Lista e Escanear). O app usa só a chave anon; as 3 RPCs principais:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início, Lista e Escanear) e `011` (categoria = departamento). O app usa só a chave anon; as 3 RPCs principais:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
@@ -170,12 +171,15 @@ Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai pa
 ### Atacadão: adaptador `faststore` ([src/fontes/atacadao.ts](src/fontes/atacadao.ts))
 
 - **Loja** = `seller`, que vai no `id_externo_loja`. O robô monta o `channel` sozinho: `{"salesChannel":"1","seller":"<seller>","regionId":base64("SW#<seller>")}`.
-- **Sellers do DF** (09/12/2026): `atacadaobr295` = polo Sul/Oeste (Ceilândia, Samambaia, Taguatinga, Águas Lindas); `atacadaobr61` = polo Norte (Asa Norte); `atacadaobr343` = validado, filial física não identificada. Várias fachadas com o mesmo seller = 1 coleta, preço gravado em todas.
-- **Preço da filial**: só a `BrowserProductQuery` (GraphQL) traz o preço da filial. A busca pública legada devolve o seller `1` com preço **R$ 0**: não usar para preço.
-- **Coleta em 2 etapas**: a busca legada (`ft=<termo>&O=OrderByTopSaleDESC`) dá 20 candidatos. Um filtro mantém os que combinam com o termo: o nome começa pela 1ª palavra, tem a medida (5kg) e as palavras distintivas (carioca). Depois vem 1 consulta GraphQL por produto, até achar N com preço na filial (o mais vendido no Brasil nem sempre é vendido na filial).
+- **Sellers do DF e Entorno** (10/12/2026, lista completa no `006`): 14 Taguatinga, 343 Taguatinga Pistão Sul, 295 Brasília SIA, 61 Asa Norte, 297 Gama, 350 Sobradinho e 232 Valparaíso (canal `2`). Cada filial tem preço e sortimento próprios.
+- **Descoberta regional (10/12/2026)**: a coleta percorre as prateleiras oficiais da cesta (`PRATELEIRAS`: 39 caminhos como `/mercearia/graos/feijao`, agrupados em Grãos, Mercearia, Laticínios, Carnes e Ovos, Limpeza e Higiene) na vitrine do próprio site: GraphQL `ProductsQuery` com `selectedFacets` = `category-1/2/3` + o `channel` da filial. É o Intelligent Search que o site usa, já filtrado pelo seller e pelo canal: só vem o que a filial vende, com o preço dela (unitário e atacado), até 50 por chamada (`after` pagina). Em Valparaíso (canal 2) o arroz branco devolve só o que existe lá.
+- **Não usar**: o caminho direto `/api/io/_v/api/intelligent-search/...` (429 na 1ª chamada) e a busca pública legada (devolve o seller `1` com preço R$ 0 e os mais vendidos do Brasil, não os da filial).
+- **Departamento**: o da prateleira vai para `produtos.categoria`; no reconferir, vem da prateleira do breadcrumb do produto (fora da lista: não mexe).
+- **Reconferir**: `BrowserProductQuery`, 1 chamada por produto, pelo sku.
 - **Atacado**: `offers.offers[]` traz uma oferta com `minQuantity: 1` (unitário) e outra com `minQuantity > 1` (atacado). `precoExclusivoEcom` vira `so_site`.
-- **EAN**: o `gtin` do GraphQL é código interno (ex.: `54352907`, dígito verificador inválido). Ordem usada pelo robô: `items[].ean` da busca legada → `EAN: 5601216120152` dentro da `description` (HTML) → `gtin` interno.
-- **Ritmo**: com cerca de 10 chamadas em poucos minutos, o Atacadão respondeu **429**. Use 4 s entre chamadas e uma filial por vez. O `http.ts` respeita o `Retry-After`.
+- **EAN**: o `gtin` do GraphQL é código interno (ex.: `54352907`), nunca é gravado como EAN. O EAN oficial só vem escrito na `description` da `BrowserProductQuery` (`EAN: 5601216120152`); sem ele, o produto entra com código `CST-...` pelo nome. O casamento entre coletas é pelo sku da rede (`produtos_rede`), então produto já cadastrado mantém o EAN que tinha. Na mesma coleta, o mesmo produto em duas prateleiras entra uma vez (sku e, se houver, EAN).
+- **Ritmo**: com cerca de 10 chamadas em poucos minutos, o Atacadão respondeu **429**. O robô espera 4 s (+ até 40% aleatório) entre chamadas; em 429 respeita o `Retry-After` ou espera 2, 4 e 8 s antes de desistir da página.
+- **Loja física sem e-commerce**: o Atacadão Recanto das Emas (storeId 320) está no `006` como `loja320`, sem `coleta_config`: aparece no mapa e na lista de lojas (distância, rota, NFC-e e relato), fora da matriz do Actions.
 - **Headers**: nenhum especial (testado sem `Origin`/`Referer`).
 
 ### Super Adega: Ibecom v5 (adaptador `json` + mapa)
@@ -189,8 +193,9 @@ Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai pa
 ### Testar uma filial sem banco
 
 ```
-npm run testar-fonte -- atacadao atacadaobr343 "arroz tipo 1 5kg" "feijao carioca 1kg"
-DEBUG_FONTE=1 npm run testar-fonte -- atacadao atacadaobr343 "cafe po 500g"   # mostra candidatos e descartes
+npm run testar-fonte -- atacadao atacadaobr343 /mercearia/graos/feijao /limpeza/limpeza-de-cozinha/detergente
+DEBUG_FONTE=1 npm run testar-fonte -- atacadao atacadaobr14     # as 39 prateleiras, 1ª página de cada
+CANAL=2 npm run testar-fonte -- atacadao atacadaobr232 /mercearia/graos/arroz-branco   # Valparaíso (canal 2)
 npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
 ```
 

@@ -28,11 +28,11 @@ npm run demo        # http://localhost:5173
 npm test            # testes de formatação e da escolha do ponto do CEP
 ```
 
-O demo roda os SQL reais (`001`, `003`, `004`, `005` e `007` a `010`) num Postgres embutido, com lojas e preços inventados (marcados "(demo)").
+O demo roda os SQL reais (`001`, `003`, `004`, `005` e `007` a `011`) num Postgres embutido, com lojas e preços inventados (marcados "(demo)").
 
 ## Ligar no Supabase real
 
-1. No SQL Editor, rode nesta ordem: `001`, `003`, `004`, `005`, `006` (com as filiais preenchidas), `002`, `007` (permissões; sem ele o app recebe "permission denied"), `008` (imagem e categoria do produto), `009` (preço só de atacado fora do ranking) e `010` (telas Início, Lista e Escanear; rode ANTES de publicar esta versão do app).
+1. No SQL Editor, rode nesta ordem: `001`, `003`, `004`, `005`, `006` (com as filiais preenchidas), `002`, `007` (permissões; sem ele o app recebe "permission denied"), `008` (imagem e categoria do produto), `009` (preço só de atacado fora do ranking), `010` (telas Início, Lista e Escanear) e `011` (categorias viram departamentos; os chips do Início dependem disso). Rode os dois ANTES de publicar esta versão do app.
 2. Em `js/config.js`, preencha `supabaseUrl` e `supabaseAnonKey` (Project Settings > API). A chave anon é pública: quem protege os dados é o RLS, e o app só consegue ler.
 3. Publique a pasta num host com **HTTPS**, que é obrigatório para o GPS e para instalar o app. Qualquer um destes serve, e todos são gratuitos:
    - Netlify Drop: arrastar a pasta `cestou-app` em app.netlify.com/drop;

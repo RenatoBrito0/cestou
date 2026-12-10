@@ -1,8 +1,11 @@
 // Atalhos fixos das telas: chips do Início, itens rápidos da Lista e locais prontos.
 
+/** Departamentos que o robô grava em produtos.categoria (pela prateleira oficial do Atacadão). */
+export const DEPARTAMENTOS = ['Grãos', 'Mercearia', 'Laticínios', 'Carnes e Ovos', 'Limpeza', 'Higiene'];
+
 /**
- * q = busca por nome; categorias = trechos das categorias do Atacadão (sem acento),
- * que são finas ("Detergente", "Creme dental"): "Limpeza" e "Higiene" juntam várias.
+ * q = busca por nome; departamento = produtos daquele departamento,
+ * com/sem = começos de nome (sem acento) que o chip quer ou deixa de fora.
  */
 export const CHIPS_INICIO = [
   { rotulo: 'Arroz', q: 'arroz' },
@@ -11,8 +14,12 @@ export const CHIPS_INICIO = [
   { rotulo: 'Óleo', q: 'óleo' },
   { rotulo: 'Leite', q: 'leite' },
   { rotulo: 'Açúcar', q: 'açúcar' },
-  { rotulo: 'Limpeza', categorias: ['detergente', 'lava roupa', 'amaciante', 'sabao', 'agua sanitaria', 'desinfetante', 'limpador', 'alcool', 'esponja', 'multiuso'] },
-  { rotulo: 'Higiene', categorias: ['creme dental', 'sabonete', 'folha dupla', 'folha simples', 'papel higienico', 'absorvente', 'desodorante', 'shampoo', 'condicionador', 'escova dental', 'fio dental'] },
+  { rotulo: 'Limpeza', departamento: 'Limpeza' },
+  { rotulo: 'Higiene', departamento: 'Higiene' },
+  { rotulo: 'Frango e Carne', departamento: 'Carnes e Ovos', sem: ['ovo'] },
+  { rotulo: 'Ovos', departamento: 'Carnes e Ovos', com: ['ovo'] },
+  { rotulo: 'Manteiga e Queijo', departamento: 'Laticínios', com: ['manteiga', 'margarina', 'queijo'] },
+  { rotulo: 'Macarrão', departamento: 'Mercearia', com: ['macarrao', 'massa', 'espaguete', 'lasanha'] },
 ];
 
 /** Itens livres da Lista: cada filial entra com o produto mais barato que tem todas as palavras. */

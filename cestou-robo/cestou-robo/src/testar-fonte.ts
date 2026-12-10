@@ -2,10 +2,12 @@
  * Coleta de verdade (internet), SEM banco: roda o adaptador de uma filial e mostra
  * o que seria gravado. Bom para validar um seller/loja novo antes de cadastrar.
  *
- *   npm run testar-fonte -- atacadao atacadaobr343 "arroz tipo 1 5kg" "feijao carioca 1kg"
+ *   npm run testar-fonte -- atacadao atacadaobr343 /mercearia/graos/feijao /limpeza/limpeza-de-cozinha/detergente
+ *   npm run testar-fonte -- atacadao atacadaobr343            (sem prateleira: as oficiais, 1ª página de cada)
+ *   CANAL=2 npm run testar-fonte -- atacadao atacadaobr232 /mercearia/graos/arroz-branco   (Valparaíso: canal 2)
  *   npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
  *
- * Opcional: SAIDA=arquivo.json grava as linhas; POR_TERMO=3 limita produtos por termo (Atacadão).
+ * Opcional: SAIDA=arquivo.json grava as linhas.
  */
 import { writeFileSync } from 'node:fs';
 import { criarFonte } from './fontes/index.js';
@@ -13,8 +15,8 @@ import { paraLinha } from './normalizar.js';
 import type { Alvo, ConfigColeta, LinhaPreco } from './tipos.js';
 
 const [rede, loja, ...consultas] = process.argv.slice(2);
-if (!rede || !loja || !consultas.length) {
-  console.error('uso: npm run testar-fonte -- <atacadao|super-adega> <id_externo_loja> <termo ou departamento>...');
+if (!rede || !loja || (!consultas.length && rede !== 'atacadao')) {
+  console.error('uso: npm run testar-fonte -- <atacadao|super-adega> <id_externo_loja> <prateleira ou departamento>...');
   process.exit(1);
 }
 
@@ -22,8 +24,7 @@ const configs: Record<string, { plataforma: string; config: ConfigColeta }> = {
   atacadao: {
     plataforma: 'faststore',
     config: {
-      baseUrl: 'https://www.atacadao.com.br', salesChannel: '1', consultas,
-      intervaloMs: 5000, maxProdutosPorTermo: Number(process.env.POR_TERMO ?? 3),
+      baseUrl: 'https://www.atacadao.com.br', salesChannel: process.env.CANAL ?? '1', consultas, intervaloMs: 5000,
     },
   },
   'super-adega': {
@@ -52,12 +53,12 @@ await fonte.preparar?.();
 
 const linhas: LinhaPreco[] = [];
 const t0 = Date.now();
-for (const q of consultas) {
+for (const q of consultas.length ? consultas : fonte.consultasPadrao ?? []) {
   const pagina = await fonte.coletarPagina(q, 0);
   const ls = pagina.ofertas.map(paraLinha).filter((l): l is LinhaPreco => !!l);
   console.log(`\n"${q}": ${ls.length} produto(s) com preço nesta loja`);
   console.table(ls.map((l) => ({
-    id: l.id_externo_produto, ean: l.gtin ?? '-', nome: l.nome.slice(0, 38),
+    id: l.id_externo_produto, ean: l.gtin ?? '-', nome: l.nome.slice(0, 38), depto: l.categoria ?? '',
     conteudo: l.conteudo_qtd != null ? `${l.conteudo_qtd} ${l.conteudo_un}` : '?',
     preco: l.preco, atacado: l.preco_atacado ? `${l.preco_atacado} (${l.qtd_min_atacado}+)` : '',
     limite: l.limite_maximo_unidades ?? '', so_site: l.so_site, disp: l.disponivel,

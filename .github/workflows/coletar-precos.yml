@@ -1,11 +1,11 @@
 # Coleta de preços do robô (cestou-robo/cestou-robo) em 3 horários de Brasília (UTC-3, sem horário de verão):
-#   06h (09:00 UTC): coleta COMPLETA  -> busca os termos da cesta e pega as promoções da abertura
-#   12h (15:00 UTC): RECONFERIR       -> só o preço dos produtos que já estão no banco
-#   18h (21:00 UTC): RECONFERIR       -> preço fresco para quem compra depois do trabalho
+#   06h (09:00 UTC), 12h (15:00 UTC) e 18h (21:00 UTC): coleta COMPLETA pelas prateleiras oficiais da cesta.
+# A completa é a mais leve: ~50 chamadas (~4 min) por filial, cada uma com até 50 produtos e o preço da filial.
+# O RECONFERIR (1 chamada por produto já conhecido, centenas) fica só no botão, para casos pontuais.
 # Também roda pelo botão "Run workflow" (aba Actions), escolhendo o modo (e, se quiser, um seller só).
 #
 # Divisão por filial: o job "alvos" lê no banco os sellers ativos (config ativa + loja ativa) e o job "coletar"
-# roda UM seller por job (matrix). Assim cada job leva ~1-1,5 h na completa, longe do limite de 6 h do GitHub,
+# roda UM seller por job (matrix). Assim cada job leva poucos minutos e um seller com problema não atrasa os outros,
 # e filial nova cadastrada no 006/002 entra sozinha, sem mexer aqui.
 # No máximo 2 sellers ao mesmo tempo: o Atacadão devolve 429 se apertar (o robô já espera 4 s entre chamadas).
 #
@@ -17,15 +17,15 @@ name: Coletar preços
 on:
   schedule:
     - cron: '0 9 * * *'   # 06h Brasília: completa
-    - cron: '0 15 * * *'  # 12h Brasília: reconferir
-    - cron: '0 21 * * *'  # 18h Brasília: reconferir
+    - cron: '0 15 * * *'  # 12h Brasília: completa
+    - cron: '0 21 * * *'  # 18h Brasília: completa
   workflow_dispatch:
     inputs:
       modo:
-        description: 'completa (busca tudo, ~1-1,5 h por filial) ou reconferir (só preço dos já conhecidos, minutos)'
+        description: 'completa (prateleiras oficiais, ~4 min por filial) ou reconferir (1 chamada por produto já conhecido, bem mais lento)'
         type: choice
         options: [completa, reconferir]
-        default: reconferir
+        default: completa
       alvo:
         description: 'Opcional: um seller só (ex.: atacadaobr14). Vazio = todos os ativos'
         type: string
@@ -43,8 +43,8 @@ env:
   DATABASE_URL: ${{ secrets.DATABASE_URL }}
   SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
   SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-  # 06h = completa; 12h e 18h = reconferir; botão = o que for escolhido
-  MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || (github.event.schedule == '0 9 * * *' && 'completa' || 'reconferir') }}
+  # agendado = completa; botão = o que for escolhido
+  MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || 'completa' }}
 
 jobs:
   alvos:
@@ -98,7 +98,7 @@ jobs:
   coletar:
     needs: alvos
     runs-on: ubuntu-latest
-    timeout-minutes: 180 # um seller: a completa leva ~1-1,5 h com 4 s entre chamadas
+    timeout-minutes: 120 # um seller: a completa leva ~4 min (4 s entre chamadas); o reconferir manual, ~1 h com ~1.000 produtos
     strategy:
       fail-fast: false # um seller bloqueado não derruba os outros
       max-parallel: 2

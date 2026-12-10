@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHIPS_INICIO, ITENS_RAPIDOS, LOCAIS_PRONTOS, LOCAL_PADRAO } from '../js/atalhos.js';
+import { CHIPS_INICIO, DEPARTAMENTOS, ITENS_RAPIDOS, LOCAIS_PRONTOS, LOCAL_PADRAO } from '../js/atalhos.js';
 
-test('chips do Início: os 8 pedidos, cada um com busca por nome ou por categorias', () => {
-  assert.deepEqual(CHIPS_INICIO.map((c) => c.rotulo), ['Arroz', 'Feijão', 'Café', 'Óleo', 'Leite', 'Açúcar', 'Limpeza', 'Higiene']);
-  for (const c of CHIPS_INICIO) assert.ok((c.q && !c.categorias) || (!c.q && c.categorias.length >= 3), c.rotulo);
+test('chips do Início: os 12 pedidos, cada um com busca por nome ou por departamento', () => {
+  assert.deepEqual(CHIPS_INICIO.map((c) => c.rotulo), [
+    'Arroz', 'Feijão', 'Café', 'Óleo', 'Leite', 'Açúcar', 'Limpeza', 'Higiene', 'Frango e Carne', 'Ovos', 'Manteiga e Queijo', 'Macarrão',
+  ]);
+  for (const c of CHIPS_INICIO) {
+    assert.ok(Boolean(c.q) !== Boolean(c.departamento), c.rotulo);
+    if (c.departamento) assert.ok(DEPARTAMENTOS.includes(c.departamento), c.rotulo);
+    for (const p of [...(c.com ?? []), ...(c.sem ?? [])]) assert.match(p, /^[a-z ]+$/, c.rotulo); // começo de nome, sem acento
+  }
+});
+
+test('departamentos: os mesmos que o robô grava em produtos.categoria', () => {
+  assert.deepEqual(DEPARTAMENTOS, ['Grãos', 'Mercearia', 'Laticínios', 'Carnes e Ovos', 'Limpeza', 'Higiene']);
+  const ovos = CHIPS_INICIO.find((c) => c.rotulo === 'Ovos');
+  const carne = CHIPS_INICIO.find((c) => c.rotulo === 'Frango e Carne');
+  assert.deepEqual([ovos.departamento, carne.departamento], ['Carnes e Ovos', 'Carnes e Ovos']);
+  assert.deepEqual(ovos.com, ['ovo']);
+  assert.deepEqual(carne.sem, ['ovo']);
 });
 
 test('itens rápidos da lista', () => {

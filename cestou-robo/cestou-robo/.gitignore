@@ -3,4 +3,5 @@ dist
 .env
 exemplos/*.json
 !exemplos/*.mapa.json
+!exemplos/atacadao-vitrine.json
 exemplos/*.txt
