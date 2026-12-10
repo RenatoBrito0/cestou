@@ -31,7 +31,7 @@ update lojas set nome = 'Atacadão Brasília SIA'
  where nome = 'Atacadão Taguatinga/Águas Claras' and id_externo_loja = 'atacadaobr295'
    and rede_id = (select id from redes where slug = 'atacadao');
 update lojas set nome = 'Atacadão Valparaíso', endereco = 'Rodovia BR-040', cidade = 'Valparaíso de Goiás', uf = 'GO',
-       cep = '72874190', lat = null, lng = null, ativa = false
+       cep = '72872330', lat = null, lng = null, ativa = false
  where nome = 'Atacadão Águas Lindas' and id_externo_loja = 'atacadaobr232'
    and rede_id = (select id from redes where slug = 'atacadao');
 
@@ -50,8 +50,8 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
   ('atacadao', 'atacadaobr297', 'Atacadão Gama',                  'Área Especial de Indústria 1, Setor Leste', 'Gama', 'DF', '72444210', 'PREENCHER', -15.9982028, -48.0517263),
   ('atacadao', 'atacadaobr350', 'Atacadão Sobradinho',            'Área Especial para Indústria 10, BR-020', 'Sobradinho', 'DF', '73020680', 'PREENCHER', -15.6517, -47.7852),
       -- coordenada conferida pelo Renato (10/12/2026); a do pickup-points (-15.45496, -47.61520) caía ~25 km a nordeste
-  ('atacadao', 'atacadaobr232', 'Atacadão Valparaíso',            'Rodovia BR-040', 'Valparaíso de Goiás', 'GO', '72874190', 'PREENCHER', -16.0654, -47.9789),
-      -- seller pelo CEP 72874-190; coordenada conferida pelo Renato (10/12/2026). Canal de venda "2" (ver 002)
+  ('atacadao', 'atacadaobr232', 'Atacadão Valparaíso',            'Rodovia BR 040, S/N, Lote Área 02, Loteamento Pacaembu', 'Valparaíso de Goiás', 'GO', '72872330', 'PREENCHER', -16.09361, -47.98355),
+      -- endereço, CEP e coordenada do JSON oficial da loja (storeId 900). Canal de venda "2" (ver 002)
   ('atacadao', 'loja320',       'Atacadão Recanto das Emas',      'St. Hospitalar, Lote 54 (ao lado do Corpo de Bombeiros)', 'Recanto das Emas', 'DF', '72600500', 'PREENCHER', -15.9015, -48.0776),
       -- storeId 320, sem e-commerce: id_externo "loja320" (não é seller, nenhuma coleta_config usa)
 
