@@ -107,12 +107,18 @@ test('Atacadão: imagem (image[0].url) e departamento (pela prateleira do breadc
   } as FsProduct, 'atacadaobr343')!;
   assert.equal(o.imagemUrl, 'https://atacadaobr.vtexassets.com/arquivos/ids/2250293/g.jpg.png?v=1');
   assert.equal(o.categoria, 'Grãos');
-  // prateleira fora da lista oficial: sem departamento (não grava categoria fina)
+  // subcategoria de uma prateleira de 2 níveis: departamento da prateleira
   const cerveja = mapearProdutoAtacadao({ ...heineken, breadcrumbList: { itemListElement: [
     { item: '/bebidas/cervejas/cerveja-pilsen/', name: 'Cerveja pilsen', position: 1 },
     { item: '/cerveja-heineken-330ml/p', name: 'Cerveja Heineken 330ml', position: 2 },
   ] } } as FsProduct, 'atacadaobr343')!;
-  assert.equal(cerveja.categoria, null);
+  assert.equal(cerveja.categoria, 'Bebidas');
+  // seção fora do catálogo de mercado (automotivo): sem departamento
+  const oleoMotor = mapearProdutoAtacadao({ ...heineken, breadcrumbList: { itemListElement: [
+    { item: '/automotivo/oleos-e-aditivos/oleo-de-motor/', name: 'Óleo de motor', position: 1 },
+    { item: '/oleo-x/p', name: 'Óleo X', position: 2 },
+  ] } } as FsProduct, 'atacadaobr343')!;
+  assert.equal(oleoMotor.categoria, null);
   assert.equal(paraLinha(o)?.imagem_url, o.imagemUrl);
   // sem imagem -> null (não string vazia)
   assert.equal(mapearProdutoAtacadao({ ...heineken, image: [] } as FsProduct, 'atacadaobr343')!.imagemUrl, null);

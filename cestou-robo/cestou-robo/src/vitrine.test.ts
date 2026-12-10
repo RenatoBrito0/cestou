@@ -13,20 +13,31 @@ const alvo = (idExternoLoja: string, config: Partial<Alvo['config']> = {}): Alvo
   nomeLojas: 'Teste', config: { baseUrl: 'https://www.atacadao.com.br', consultas: [], intervaloMs: 0, ...config },
 });
 
-test('prateleiras oficiais: 6 departamentos, caminhos únicos começando por "/"', () => {
-  assert.deepEqual(Object.keys(PRATELEIRAS), ['Grãos', 'Mercearia', 'Laticínios', 'Carnes e Ovos', 'Limpeza', 'Higiene']);
+test('prateleiras oficiais: catálogo de mercado em 9 departamentos, caminhos únicos de 2 ou 3 níveis', () => {
+  assert.deepEqual(Object.keys(PRATELEIRAS), [
+    'Grãos', 'Mercearia', 'Bebidas', 'Laticínios', 'Carnes e Frios', 'Hortifrúti', 'Limpeza', 'Higiene', 'Pet Shop',
+  ]);
   const todas = Object.values(PRATELEIRAS).flat();
-  assert.equal(todas.length, 39);
+  assert.equal(todas.length, 77);
   assert.equal(new Set(todas).size, todas.length);
-  for (const c of todas) assert.match(c, /^\/[a-z-]+\/[a-z-]+\/[a-z-]+$/);
+  for (const c of todas) assert.match(c, /^(\/[a-z-]+){2,3}$/);
+  // nenhuma prateleira dentro de outra (o produto cairia em duas)
+  for (const a of todas) for (const b of todas) assert.ok(a === b || !b.startsWith(`${a}/`), `${b} está dentro de ${a}`);
+  // seções que ficam de fora
+  for (const c of todas) assert.doesNotMatch(c, /automotivo|vestuario|papelaria|eletroportateis/);
 });
 
 test('departamento pela prateleira (com ou sem barra no fim); fora da lista -> null', () => {
   assert.equal(departamentoDaPrateleira('/mercearia/graos/feijao'), 'Grãos');
   assert.equal(departamentoDaPrateleira('/mercearia/graos/feijao/'), 'Grãos');
-  assert.equal(departamentoDaPrateleira('/hortifruti/ovos/ovo-branco'), 'Carnes e Ovos');
+  assert.equal(departamentoDaPrateleira('/hortifruti/ovos/ovo-branco'), 'Hortifrúti');
   assert.equal(departamentoDaPrateleira('/higiene-e-perfumaria/desodorantes/aerossol/'), 'Higiene');
-  assert.equal(departamentoDaPrateleira('/bebidas/cervejas/cerveja-pilsen/'), null);
+  assert.equal(departamentoDaPrateleira('/bebidas/cervejas/cerveja-pilsen/'), 'Bebidas');
+  assert.equal(departamentoDaPrateleira('/frios-e-congelados/embutidos/salsicha'), 'Carnes e Frios');
+  assert.equal(departamentoDaPrateleira('/descartaveis-e-embalagens/descartaveis/papel-toalha/'), 'Limpeza');
+  assert.equal(departamentoDaPrateleira('/pet-shop/racao'), 'Pet Shop');
+  assert.equal(departamentoDaPrateleira('/frios-e-congelados/'), null); // a seção inteira não é prateleira
+  assert.equal(departamentoDaPrateleira('/automotivo/oleos/oleo-de-motor/'), null);
   assert.equal(departamentoDaPrateleira(undefined), null);
 });
 
@@ -90,5 +101,20 @@ test('consultas do alvo: as da config, ou as prateleiras padrão da fonte quando
   const fonte: Fonte = { coletarPagina: async () => ({ ofertas: [], temMais: false }), consultasPadrao: ['/a/b/c', '/d/e/f'] };
   assert.deepEqual(montarConsultas(alvo('x'), fonte).map((c) => c.termo), ['/a/b/c', '/d/e/f']);
   assert.deepEqual(montarConsultas(alvo('x', { consultas: ['/g/h/i'], maxPaginas: 3 }), fonte), [{ termo: '/g/h/i', maxPaginas: 3 }]);
-  assert.equal(criarFonteAtacadao(alvo('x')).consultasPadrao!.length, 39);
+  assert.equal(criarFonteAtacadao(alvo('x')).consultasPadrao!.length, 77);
+});
+
+test('coleta por prateleira: o caminho do produto define o departamento; sem caminho, vale o da prateleira', async () => {
+  const oferta = [{ price: 9.99, seller: { identifier: 'atacadaobr14' } }];
+  globalThis.fetch = (async () => new Response(JSON.stringify({ data: { search: { products: {
+    pageInfo: { totalCount: 2 },
+    edges: [
+      { node: { id: '1', sku: '1', name: 'Sem caminho', offers: { offers: oferta } } },
+      { node: { id: '2', sku: '2', name: 'Cerveja X', offers: { offers: oferta },
+        breadcrumbList: { itemListElement: [{ item: '/bebidas/cervejas/cerveja-pilsen/' }, { item: '/cerveja-x/p' }] } } },
+    ],
+  } } } }), { status: 200 })) as typeof fetch;
+
+  const p = await criarFonteAtacadao(alvo('atacadaobr14')).coletarPagina('/higiene-e-perfumaria/saude', 0);
+  assert.deepEqual(p.ofertas.map((o) => o.categoria), ['Higiene', 'Bebidas']);
 });

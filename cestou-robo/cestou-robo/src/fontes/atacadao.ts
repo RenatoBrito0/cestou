@@ -53,49 +53,74 @@ export function urlProdutoAtacadao(baseUrl: string, sku: string, seller: string,
 }
 
 /**
- * Prateleiras oficiais (caminho da categoria no site) da cesta do dia a dia, por departamento.
- * O departamento é o que vai para produtos.categoria. Caminhos conferidos na vitrine em 10/12/2026
- * (cream cracker fica em "biscoito-salgado"; requeijão em "cream-cheese-e-requeijao"; desinfetante em
- * "limpeza-de-banheiro/desinfetante-sanitario"). Ovos: o Taguatinga não vende no site, o SIA vende.
+ * Prateleiras oficiais (caminho da categoria no site) do catálogo de supermercado, por departamento.
+ * O departamento é o que vai para produtos.categoria. Fora: automotivo, vestuário, papelaria e eletroportáteis.
+ * A vitrine aceita caminho de 2 ou 3 níveis (o de 2 traz todas as subcategorias). Conferidos ao vivo em 10/12/2026:
+ * café fica em "/mercearia/cafes-chas-e-achocolatados", verduras em "/hortifruti/verduras-e-hortalicas" e
+ * descartáveis/embalagens em "/descartaveis-e-embalagens/...". Ovos e hortifrúti fresco: o Taguatinga não vende
+ * no site, o SIA vende. Catálogo do Taguatinga: ~7.000 produtos.
  */
 export const PRATELEIRAS: Record<string, string[]> = {
   'Grãos': [
-    '/mercearia/graos/arroz-branco', '/mercearia/graos/arroz-parboilizado', '/mercearia/graos/feijao',
-    '/mercearia/farinhas/farinha-de-trigo-tradicional', '/mercearia/farinhas/farinha-de-mandioca', '/mercearia/farinhas/floco-de-arroz',
+    '/mercearia/graos/arroz-branco', '/mercearia/graos/arroz-parboilizado', '/mercearia/graos/arroz-integral',
+    '/mercearia/graos/feijao', '/mercearia/graos/graos-diversos',
   ],
   'Mercearia': [
-    '/mercearia/azeites-oleos-e-vinagres/oleo-de-soja', '/mercearia/azeites-oleos-e-vinagres/azeite',
-    '/mercearia/acucar-e-adocantes/acucar', '/mercearia/cafes-chas-e-achocolatados/cafe-torrado-e-moido',
-    '/mercearia/cafes-chas-e-achocolatados/achocolatado-em-po', '/mercearia/massas-e-molhos/massa-seca',
-    '/mercearia/massas-e-molhos/molho-de-tomate', '/mercearia/temperos-e-condimentos/sal',
-    '/mercearia/confeitaria/leite-condensado-e-mistura-lactea', '/mercearia/confeitaria/creme-culinario-e-de-leite',
-    '/mercearia/biscoitos/biscoito-salgado', '/mercearia/biscoitos/biscoito-recheado',
-    '/padaria-e-matinais/paes-e-torradas/pao-de-forma',
+    '/mercearia/acucar-e-adocantes', '/mercearia/alimento-infantil', '/mercearia/azeites-oleos-e-vinagres',
+    '/mercearia/biscoitos', '/mercearia/bomboniere', '/mercearia/cafes-chas-e-achocolatados', '/mercearia/chocolates',
+    '/mercearia/confeitaria', '/mercearia/conservas-e-enlatados', '/mercearia/doces', '/mercearia/farinhas',
+    '/mercearia/massas-e-molhos', '/mercearia/salgadinhos-e-snacks', '/mercearia/sopas-e-cremes',
+    '/mercearia/temperos-e-condimentos',
+    '/padaria-e-matinais/aveias-e-cereais', '/padaria-e-matinais/mel-geleias-e-pates',
+    '/padaria-e-matinais/paes-e-torradas', '/padaria-e-matinais/panetones-e-chocotones',
+  ],
+  'Bebidas': [
+    '/bebidas/aguas', '/bebidas/cervejas', '/bebidas/champanhes-espumantes-e-sidras', '/bebidas/chas-prontos',
+    '/bebidas/coqueteis', '/bebidas/destilados', '/bebidas/energeticos-e-isotonicos', '/bebidas/refrigerantes',
+    '/bebidas/sucos-e-refrescos', '/bebidas/vinhos', '/bebidas/whiskies',
   ],
   'Laticínios': [
-    '/padaria-e-matinais/leites/leite-integral', '/padaria-e-matinais/leites/leite-desnatado', '/padaria-e-matinais/leites/leite-em-po',
-    '/frios-e-congelados/margarinas-e-manteigas/margarina-com-sal', '/frios-e-congelados/margarinas-e-manteigas/manteiga-com-sal',
-    '/frios-e-congelados/queijos/queijo-mussarela', '/frios-e-congelados/lacteos/cream-cheese-e-requeijao',
+    '/padaria-e-matinais/leites',
+    '/frios-e-congelados/lacteos', '/frios-e-congelados/margarinas-e-manteigas', '/frios-e-congelados/queijos',
   ],
-  'Carnes e Ovos': [
-    '/carnes-aves-e-peixes/aves/corte-de-frango', '/carnes-aves-e-peixes/carnes/carne-bovina',
-    '/carnes-aves-e-peixes/linguicas-salsichas-e-chouricos/linguica', '/hortifruti/ovos/ovo-branco',
+  'Carnes e Frios': [
+    '/carnes-aves-e-peixes/aves', '/carnes-aves-e-peixes/carnes', '/carnes-aves-e-peixes/peixes-e-frutos-do-mar',
+    '/carnes-aves-e-peixes/secas-salgadas-e-defumadas', '/carnes-aves-e-peixes/linguicas-salsichas-e-chouricos',
+    '/frios-e-congelados/embutidos', '/frios-e-congelados/hamburgueres', '/frios-e-congelados/massas-frescas',
+    '/frios-e-congelados/pratos-prontos', '/frios-e-congelados/sorvetes-e-acai',
+    '/frios-e-congelados/legumes-e-vegetais', '/frios-e-congelados/polpas-e-frutas',
+  ],
+  'Hortifrúti': [
+    '/hortifruti/frutas', '/hortifruti/legumes-e-vegetais', '/hortifruti/ovos', '/hortifruti/verduras-e-hortalicas',
+    '/hortifruti/higienizadores-de-alimentos',
   ],
   'Limpeza': [
-    '/limpeza/limpeza-de-roupas/lava-roupa-em-po', '/limpeza/limpeza-de-roupas/amaciante', '/limpeza/limpeza-de-cozinha/detergente',
-    '/limpeza/limpeza-de-banheiro/agua-sanitaria-e-cloro', '/limpeza/limpeza-de-banheiro/desinfetante-sanitario',
+    '/limpeza/limpeza-de-banheiro', '/limpeza/limpeza-de-casa', '/limpeza/limpeza-de-cozinha', '/limpeza/limpeza-de-roupas',
+    '/utilidades-domesticas/organizacao-e-limpeza', '/utilidades-domesticas/velas-e-acendedores',
+    '/descartaveis-e-embalagens/descartaveis', '/descartaveis-e-embalagens/embalagens',
   ],
   'Higiene': [
-    '/higiene-e-perfumaria/papel-higienico/folha-dupla', '/higiene-e-perfumaria/sabonetes/sabonete-em-barra',
-    '/higiene-e-perfumaria/higiene-bucal/creme-dental', '/higiene-e-perfumaria/desodorantes/aerossol',
+    '/higiene-e-perfumaria/bebes', '/higiene-e-perfumaria/cabelo', '/higiene-e-perfumaria/corpo',
+    '/higiene-e-perfumaria/cremes-de-barbear-e-barbeadores', '/higiene-e-perfumaria/desodorantes',
+    '/higiene-e-perfumaria/higiene-bucal', '/higiene-e-perfumaria/higiene-intima', '/higiene-e-perfumaria/papel-higienico',
+    '/higiene-e-perfumaria/sabonetes', '/higiene-e-perfumaria/saude',
   ],
+  'Pet Shop': ['/pet-shop/racao', '/pet-shop/petiscos', '/pet-shop/higiene-e-limpeza'],
 };
 
 const DEPARTAMENTO = new Map(Object.entries(PRATELEIRAS).flatMap(([d, cs]) => cs.map((c) => [c, d] as const)));
 
-/** "/mercearia/graos/feijao/" -> "Grãos"; prateleira fora da lista -> null. */
+/**
+ * Departamento pela prateleira mais específica que contém o caminho:
+ * "/mercearia/graos/feijao/" -> "Grãos"; "/bebidas/cervejas/cerveja-pilsen" -> "Bebidas"; fora da lista -> null.
+ */
 export function departamentoDaPrateleira(caminho: string | null | undefined): string | null {
-  return (caminho && DEPARTAMENTO.get(caminho.replace(/\/+$/, ''))) || null;
+  const partes = (caminho ?? '').split('/').filter(Boolean);
+  for (let n = partes.length; n > 0; n--) {
+    const d = DEPARTAMENTO.get(`/${partes.slice(0, n).join('/')}`);
+    if (d) return d;
+  }
+  return null;
 }
 
 const POR_PAGINA = 50; // produtos por chamada (o site aceita até 100; 50 deixa a resposta leve)
@@ -191,7 +216,8 @@ export function criarFonteAtacadao(alvo: Alvo): Fonte {
       const ofertas: OfertaColetada[] = [];
       for (const p of nos) {
         const o = mapearProdutoAtacadao(p, seller, baseUrl);
-        if (o) ofertas.push({ ...o, categoria: departamento ?? o.categoria });
+        // o caminho do próprio produto manda; o da prateleira só entra se o produto não trouxer caminho
+        if (o) ofertas.push({ ...o, categoria: o.categoria ?? departamento });
       }
       if (process.env.DEBUG_FONTE) {
         console.log(`[atacadao] ${prateleira} pág. ${pagina}: ${nos.length} na vitrine, ${ofertas.length} com preço (total ${produtos?.pageInfo?.totalCount ?? '?'})`);

@@ -1,7 +1,9 @@
 // Atalhos fixos das telas: chips do Início, itens rápidos da Lista e locais prontos.
 
 /** Departamentos que o robô grava em produtos.categoria (pela prateleira oficial do Atacadão). */
-export const DEPARTAMENTOS = ['Grãos', 'Mercearia', 'Laticínios', 'Carnes e Ovos', 'Limpeza', 'Higiene'];
+export const DEPARTAMENTOS = [
+  'Grãos', 'Mercearia', 'Bebidas', 'Laticínios', 'Carnes e Frios', 'Hortifrúti', 'Limpeza', 'Higiene', 'Pet Shop',
+];
 
 /**
  * q = busca por nome; departamento = produtos daquele departamento,
@@ -16,8 +18,10 @@ export const CHIPS_INICIO = [
   { rotulo: 'Açúcar', q: 'açúcar' },
   { rotulo: 'Limpeza', departamento: 'Limpeza' },
   { rotulo: 'Higiene', departamento: 'Higiene' },
-  { rotulo: 'Frango e Carne', departamento: 'Carnes e Ovos', sem: ['ovo'] },
-  { rotulo: 'Ovos', departamento: 'Carnes e Ovos', com: ['ovo'] },
+  { rotulo: 'Carnes e Frios', departamento: 'Carnes e Frios' },
+  { rotulo: 'Bebidas', departamento: 'Bebidas' },
+  { rotulo: 'Hortifrúti', departamento: 'Hortifrúti' },
+  { rotulo: 'Ovos', departamento: 'Hortifrúti', com: ['ovo'] },
   { rotulo: 'Manteiga e Queijo', departamento: 'Laticínios', com: ['manteiga', 'margarina', 'queijo'] },
   { rotulo: 'Macarrão', departamento: 'Mercearia', com: ['macarrao', 'massa', 'espaguete', 'lasanha'] },
 ];

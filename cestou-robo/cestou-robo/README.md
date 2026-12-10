@@ -29,8 +29,8 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ### Dois modos
 
-- `npm run coletar`: **completa**. Percorre as 39 prateleiras oficiais da cesta em cada filial (Atacadão: 1 chamada por página de 50 produtos, já com o preço da filial).
-- `npm run reconferir`: **só o preço** dos produtos que já estão no banco para aquela filial, com 1 chamada por produto. Com as prateleiras, a completa ficou mais leve (~50 chamadas por filial contra centenas), então o reconferir ficou só para uso manual.
+- `npm run coletar`: **completa**. Percorre as 77 prateleiras do catálogo de supermercado em cada filial (Atacadão: 1 chamada por página de 50 produtos, já com o preço da filial).
+- `npm run reconferir`: **só o preço** dos produtos que já estão no banco para aquela filial, com 1 chamada por produto. A completa traz o catálogo da filial com ~210 chamadas (~15 min no Taguatinga, ~7.000 produtos); o reconferir faria ~7.000 chamadas, então ficou só para uso manual e pontual (com `consultas`/poucos produtos).
 
 O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o processo morrer no meio, a próxima execução marca a coleta interrompida como `falhou`. O processo sai com código 1 se alguma filial terminar como `falhou` ou `bloqueado`.
 
@@ -42,7 +42,7 @@ O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o proces
 | 12h | 15:00 | completa |
 | 18h | 21:00 | completa |
 
-- **Um job por filial (seller):** o job `alvos` roda `npm run -s listar-alvos` (config ativa + loja ativa no banco) e a `matrix` roda cada seller num job próprio, no máximo 2 ao mesmo tempo. Cada job da completa leva ~4 min (limite do job: 2 h, folga para o reconferir manual). Filial nova cadastrada no `006`/`002` entra sozinha.
+- **Um job por filial (seller):** o job `alvos` roda `npm run -s listar-alvos` (config ativa + loja ativa no banco) e a `matrix` roda cada seller num job próprio, no máximo 2 ao mesmo tempo. Cada job da completa leva ~15 min (limite do job: 2 h). Filial nova cadastrada no `006`/`002` entra sozinha.
 - Localmente: `ALVO=atacadaobr14 npm run coletar` coleta só esse seller. Sem `ALVO`, coleta todos, um por vez. Travas no banco: jobs de sellers diferentes rodam juntos; o mesmo seller nunca roda duas vezes; uma coleta de tudo não roda junto com nenhum job.
 - Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo e, se quiser, um seller só.
 - As variáveis vêm só dos Repository secrets `DATABASE_URL`, `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O robô hoje usa só a `DATABASE_URL`.
@@ -172,7 +172,7 @@ Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai pa
 
 - **Loja** = `seller`, que vai no `id_externo_loja`. O robô monta o `channel` sozinho: `{"salesChannel":"1","seller":"<seller>","regionId":base64("SW#<seller>")}`.
 - **Sellers do DF e Entorno** (10/12/2026, lista completa no `006`): 14 Taguatinga, 343 Taguatinga Pistão Sul, 295 Brasília SIA, 61 Asa Norte, 297 Gama, 350 Sobradinho e 232 Valparaíso (canal `2`). Cada filial tem preço e sortimento próprios.
-- **Descoberta regional (10/12/2026)**: a coleta percorre as prateleiras oficiais da cesta (`PRATELEIRAS`: 39 caminhos como `/mercearia/graos/feijao`, agrupados em Grãos, Mercearia, Laticínios, Carnes e Ovos, Limpeza e Higiene) na vitrine do próprio site: GraphQL `ProductsQuery` com `selectedFacets` = `category-1/2/3` + o `channel` da filial. É o Intelligent Search que o site usa, já filtrado pelo seller e pelo canal: só vem o que a filial vende, com o preço dela (unitário e atacado), até 50 por chamada (`after` pagina). Em Valparaíso (canal 2) o arroz branco devolve só o que existe lá.
+- **Descoberta regional (10/12/2026)**: a coleta percorre as prateleiras do catálogo de supermercado (`PRATELEIRAS`: 77 caminhos de 2 ou 3 níveis como `/bebidas/cervejas` ou `/mercearia/graos/feijao`, agrupados em Grãos, Mercearia, Bebidas, Laticínios, Carnes e Frios, Hortifrúti, Limpeza, Higiene e Pet Shop; fora: automotivo, vestuário, papelaria e eletroportáteis) na vitrine do próprio site: GraphQL `ProductsQuery` com `selectedFacets` = `category-1/2(/3)` + o `channel` da filial. É o Intelligent Search que o site usa, já filtrado pelo seller e pelo canal: só vem o que a filial vende, com o preço dela (unitário e atacado), até 50 por chamada (`after` pagina). Em Valparaíso (canal 2) o arroz branco devolve só o que existe lá. O departamento sai do caminho do próprio produto (prateleira mais específica que o contém); o da prateleira só vale quando o produto vem sem caminho. Caminho de 2 níveis traz todas as subcategorias (conferido em 10/12/2026); descartáveis ficam em `/descartaveis-e-embalagens/...`; ovos e hortifrúti fresco só aparecem em filiais que vendem no site (SIA sim, Taguatinga não).
 - **Não usar**: o caminho direto `/api/io/_v/api/intelligent-search/...` (429 na 1ª chamada) e a busca pública legada (devolve o seller `1` com preço R$ 0 e os mais vendidos do Brasil, não os da filial).
 - **Departamento**: o da prateleira vai para `produtos.categoria`; no reconferir, vem da prateleira do breadcrumb do produto (fora da lista: não mexe).
 - **Reconferir**: `BrowserProductQuery`, 1 chamada por produto, pelo sku.
@@ -194,7 +194,7 @@ Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai pa
 
 ```
 npm run testar-fonte -- atacadao atacadaobr343 /mercearia/graos/feijao /limpeza/limpeza-de-cozinha/detergente
-DEBUG_FONTE=1 npm run testar-fonte -- atacadao atacadaobr14     # as 39 prateleiras, 1ª página de cada
+DEBUG_FONTE=1 npm run testar-fonte -- atacadao atacadaobr14     # as 77 prateleiras, 1ª página de cada
 CANAL=2 npm run testar-fonte -- atacadao atacadaobr232 /mercearia/graos/arroz-branco   # Valparaíso (canal 2)
 npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
 ```

@@ -109,10 +109,10 @@ language sql stable security invoker as $$
 $$;
 
 -- ---------------------------------------------------------------------
--- 4) Busca por departamento (produtos.categoria: Grãos, Mercearia, Laticínios, Carnes e Ovos,
---    Limpeza, Higiene; o robô grava pela prateleira oficial do Atacadão, o 011 normaliza os antigos).
---    p_com / p_sem: começos de nome sem acento que o chip quer ou não quer, ex.:
---    "Ovos" = Carnes e Ovos com {ovo}; "Frango e Carne" = Carnes e Ovos sem {ovo}.
+-- 4) Busca por departamento (produtos.categoria: Grãos, Mercearia, Bebidas, Laticínios, Carnes e Frios,
+--    Hortifrúti, Limpeza, Higiene, Pet Shop; o robô grava pela prateleira oficial do Atacadão, o 011
+--    normaliza os antigos). p_com / p_sem: começos de nome sem acento que o chip quer ou não quer, ex.:
+--    "Ovos" = Hortifrúti com {ovo}; "Macarrão" = Mercearia com {macarrao, massa, ...}.
 --    Mesmas colunas do cestou_buscar (o app desenha igual).
 -- ---------------------------------------------------------------------
 drop function if exists cestou_buscar_categorias(text[], float8, float8, float8, int);

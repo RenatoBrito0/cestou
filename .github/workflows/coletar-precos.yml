@@ -1,7 +1,7 @@
 # Coleta de preços do robô (cestou-robo/cestou-robo) em 3 horários de Brasília (UTC-3, sem horário de verão):
-#   06h (09:00 UTC), 12h (15:00 UTC) e 18h (21:00 UTC): coleta COMPLETA pelas prateleiras oficiais da cesta.
-# A completa é a mais leve: ~50 chamadas (~4 min) por filial, cada uma com até 50 produtos e o preço da filial.
-# O RECONFERIR (1 chamada por produto já conhecido, centenas) fica só no botão, para casos pontuais.
+#   06h (09:00 UTC), 12h (15:00 UTC) e 18h (21:00 UTC): coleta COMPLETA pelas prateleiras do catálogo de supermercado.
+# A completa é a mais leve por produto: ~210 chamadas (~15 min) por filial, cada uma com até 50 produtos e o preço da filial.
+# O RECONFERIR (1 chamada por produto já conhecido, milhares) fica só no botão, para casos pontuais.
 # Também roda pelo botão "Run workflow" (aba Actions), escolhendo o modo (e, se quiser, um seller só).
 #
 # Divisão por filial: o job "alvos" lê no banco os sellers ativos (config ativa + loja ativa) e o job "coletar"
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: 'completa (prateleiras oficiais, ~4 min por filial) ou reconferir (1 chamada por produto já conhecido, bem mais lento)'
+        description: 'completa (prateleiras oficiais, ~15 min por filial) ou reconferir (1 chamada por produto já conhecido, bem mais lento)'
         type: choice
         options: [completa, reconferir]
         default: completa
@@ -98,7 +98,7 @@ jobs:
   coletar:
     needs: alvos
     runs-on: ubuntu-latest
-    timeout-minutes: 120 # um seller: a completa leva ~4 min (4 s entre chamadas); o reconferir manual, ~1 h com ~1.000 produtos
+    timeout-minutes: 120 # um seller: a completa leva ~15 min (4 s entre chamadas); o reconferir não cabe no catálogo inteiro (~7.000 produtos)
     strategy:
       fail-fast: false # um seller bloqueado não derruba os outros
       max-parallel: 2

@@ -75,7 +75,7 @@ async function semear() {
   ];
   // departamento, como o robô grava pela prateleira oficial (hortifrúti e cerveja ficam sem: fora da cesta)
   const CATEGORIA = { arroz: 'Grãos', feijao: 'Grãos', cafe: 'Mercearia', oleo: 'Mercearia', acucar: 'Mercearia', macarrao: 'Mercearia',
-    leite: 'Laticínios', manteiga: 'Laticínios', ovos: 'Carnes e Ovos', frango: 'Carnes e Ovos', detergente: 'Limpeza', papel: 'Higiene' };
+    leite: 'Laticínios', manteiga: 'Laticínios', ovos: 'Hortifrúti', frango: 'Carnes e Frios', detergente: 'Limpeza', papel: 'Higiene' };
 
   const dia = 86400e3;
   const agora = Date.now();

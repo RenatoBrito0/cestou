@@ -12,10 +12,11 @@
 -- Uma linha por filial (id_externo_loja igual ao do 006). Copiem o bloco para cada filial.
 
 -- Atacadão (adaptador 'faststore'): id_externo_loja = seller da filial.
--- Descoberta: "consultas" vazio = as 39 prateleiras oficiais da cesta (PRATELEIRAS em src/fontes/atacadao.ts),
+-- Descoberta: "consultas" vazio = as 77 prateleiras do catálogo de supermercado (PRATELEIRAS em src/fontes/atacadao.ts),
 -- pela vitrine regional do site (Intelligent Search já filtrado pelo seller e pelo canal da filial).
 -- Ritmo: o Atacadão devolve 429 com poucas chamadas seguidas -> 4 s entre requisições (e espera maior a cada 429).
--- Custo: 1 chamada por página de 50 produtos (~50 chamadas ~ 4 min por filial).
+-- Custo: 1 chamada por página de 50 produtos. Taguatinga (~7.000 produtos): ~210 chamadas, ~15 min.
+-- maxPaginas 30 = até 1.500 produtos por prateleira (a maior, cabelo, tem ~500).
 -- Para testar uma prateleira só: "consultas": ["/mercearia/graos/feijao"].
 -- Sellers do DF e Entorno (um por filial, preços diferentes; conferidos em 10/12/2026, ver 006):
 --   14 Taguatinga · 343 Taguatinga Pistão Sul · 295 Brasília SIA · 61 Asa Norte · 297 Gama · 350 Sobradinho · 232 Valparaíso
@@ -27,7 +28,7 @@ insert into coleta_config (rede_id, id_externo_loja, config)
 select r.id, s.seller, jsonb_build_object('salesChannel', s.canal) || '{
   "baseUrl": "https://www.atacadao.com.br",
   "intervaloMs": 4000,
-  "maxPaginas": 10,
+  "maxPaginas": 30,
   "limiteVariacao": 0.5,
   "consultas": []
 }'::jsonb
