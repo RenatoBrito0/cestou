@@ -95,7 +95,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`. O app usa só a chave anon e 3 RPCs:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"). O app usa só a chave anon e 3 RPCs:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });

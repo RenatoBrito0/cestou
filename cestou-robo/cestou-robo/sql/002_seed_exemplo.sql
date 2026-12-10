@@ -37,8 +37,10 @@ on conflict (rede_id, id_externo_loja) do update set config = excluded.config;
 -- "consultas" = IDs de departamento (o que vem depois de /departments/ na URL).
 -- 67e4246870f36a70e0746d56 = ID único do e-commerce Ibecom no DF (CD/matriz): vale para todas as fachadas do 006.
 -- ATENÇÃO: o Cloudflare da Ibecom bloqueia o cliente HTTP do robô (403), ver README.
-insert into coleta_config (rede_id, id_externo_loja, config)
-select id, '67e4246870f36a70e0746d56', '{
+-- Por isso a config entra DESATIVADA (ativa = false): o robô não fica batendo num site que recusa robôs.
+-- Se a Super Adega/Ibecom liberar: update coleta_config set ativa = true where id_externo_loja = '67e4246870f36a70e0746d56';
+insert into coleta_config (rede_id, id_externo_loja, ativa, config)
+select id, '67e4246870f36a70e0746d56', false, '{
   "baseUrl": "https://api.ibecom.com.br",
   "urlBusca": "https://api.ibecom.com.br/api_ecommerce/v5/recommendations/departments/{consulta}?N={tamanho}",
   "headers": { "X-IB-Store-Id": "{loja}" },
@@ -60,4 +62,4 @@ select id, '67e4246870f36a70e0746d56', '{
     "url": "slug"
   }
 }'::jsonb from redes where slug = 'super-adega'
-on conflict (rede_id, id_externo_loja) do update set config = excluded.config;
+on conflict (rede_id, id_externo_loja) do update set config = excluded.config, ativa = excluded.ativa;

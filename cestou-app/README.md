@@ -29,7 +29,7 @@ O demo roda os SQL reais (`001`, `003`, `004`, `005`) num Postgres embutido, com
 
 ## Ligar no Supabase real
 
-1. No SQL Editor, rode nesta ordem: `001`, `003`, `004`, `005`, `006` (com as filiais preenchidas) e `002`.
+1. No SQL Editor, rode nesta ordem: `001`, `003`, `004`, `005`, `006` (com as filiais preenchidas), `002` e `007` (permissões; sem ele o app recebe "permission denied").
 2. Em `js/config.js`, preencha `supabaseUrl` e `supabaseAnonKey` (Project Settings > API). A chave anon é pública: quem protege os dados é o RLS, e o app só consegue ler.
 3. Publique a pasta num host com **HTTPS**, que é obrigatório para o GPS e para instalar o app. Qualquer um destes serve, e todos são gratuitos:
    - Netlify Drop: arrastar a pasta `cestou-app` em app.netlify.com/drop;

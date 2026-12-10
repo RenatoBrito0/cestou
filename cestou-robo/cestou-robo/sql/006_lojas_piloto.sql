@@ -31,27 +31,28 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
   --   atacadaobr343 = validado no 1º teste, filial física ainda não identificada (só tem config no 002, sem loja aqui)
   -- Várias fachadas no mesmo seller recebem o MESMO preço (o do e-commerce daquele polo).
   ('atacadao',    'atacadaobr295', 'Atacadão Ceilândia',              'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0::float8, 0::float8),
-      -- pista a conferir: BR-070 km 8, em frente ao Setor O (Tiendeo, marca não confirmada)
-  ('atacadao',    'atacadaobr295', 'Atacadão Taguatinga/Águas Claras','PREENCHER', 'Taguatinga',            'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-      -- pista a conferir: QS 3, Rua 420, Lote 2, Areal (Jornal de Brasília)
-  ('atacadao',    'atacadaobr295', 'Atacadão Águas Lindas',           'PREENCHER', 'Águas Lindas de Goiás', 'GO', 'PREENCHER', 'PREENCHER', 0, 0),
-      -- nenhuma unidade encontrada na busca: confirmem se existe ou se compram em outra cidade
-  ('atacadao',    'atacadaobr61',  'Atacadão Asa Norte',            'PREENCHER', 'Brasília',              'DF', '70770110',  'PREENCHER', 0, 0),
-      -- fora da área do piloto; só entra no ranking de quem buscar com raio que alcance a Asa Norte
+      -- OpenStreetMap (10/12/2026): NÃO há Atacadão (Carrefour) em Ceilândia; o da QNN 9 é "Atacadão Dia a Dia", OUTRA rede.
+      -- Fica sem coordenada (fora do ranking) até alguém confirmar que existe. O de Taguatinga (Av. Elmo Serejo) fica a 3-6 km do centro de Ceilândia.
+  ('atacadao',    'atacadaobr295', 'Atacadão Taguatinga/Águas Claras','Av. Elmo Serejo, SIG Taguatinga', 'Taguatinga', 'DF', 'PREENCHER', 'PREENCHER', -15.83256, -48.08091),
+      -- coordenada: OpenStreetMap way/47158549 (10/12/2026)
+  ('atacadao',    'atacadaobr295', 'Atacadão Águas Lindas',           'Alameda Buenos Aires, Mansões Olinda', 'Águas Lindas de Goiás', 'GO', 'PREENCHER', 'PREENCHER', -15.73643, -48.27273),
+      -- coordenada: OpenStreetMap way/973590354 (10/12/2026)
+  ('atacadao',    'atacadaobr61',  'Atacadão Asa Norte',            'Setor Terminal Norte', 'Brasília', 'DF', '70770110', 'PREENCHER', -15.73497, -47.90485),
+      -- coordenada: OpenStreetMap way/208868386. Fora da área do piloto: só entra no ranking com raio que alcance a Asa Norte
 
   -- Super Adega: o e-commerce Ibecom sai de um único CD/matriz para o DF (o X-IB-Store-Id não muda por filial/CEP),
   -- então todas as fachadas usam '67e4246870f36a70e0746d56' e recebem o mesmo preço do site.
   ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Ceilândia',           'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0, 0),
   ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Taguatinga Norte',    'PREENCHER', 'Taguatinga',            'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-      -- pista a conferir: QNL 2, Área Especial 3 (reportagem de 2022)
+      -- Ceilândia e Taguatinga Norte/Sul: NÃO aparecem no OpenStreetMap (só Arniqueira, SIA e Guará). Preencham se existirem.
   ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Taguatinga Sul',      'PREENCHER', 'Taguatinga',            'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-  ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Águas Claras',        'PREENCHER', 'Águas Claras',          'DF', 'PREENCHER', 'PREENCHER', 0, 0),
+  ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Águas Claras',        'Estrada Parque Contorno, Arniqueira', 'Águas Claras', 'DF', 'PREENCHER', 'PREENCHER', -15.87417, -48.03061),
 
   -- Regionais (preço manual / NFC-e)
-  ('supercei',    'cei-01',    'Supercei Ceilândia Sul',          'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-      -- pistas a conferir: EQNP 26/30 Bl C e EQNP 30/34 Bl G, Ceilândia Sul (Apontador)
+  ('supercei',    'cei-01',    'Supercei Ceilândia Sul',          'EQNP 26/30, P Sul', 'Ceilândia', 'DF', 'PREENCHER', 'PREENCHER', -15.84584, -48.12194),
+      -- coordenada: OpenStreetMap node/6465365938 (bate com a pista EQNP 26/30 do Apontador)
   ('supercei',    'cei-02',    'Supercei Ceilândia Norte',        'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-  ('primor',      'cei-01',    'Primor Ceilândia',                'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0, 0),
+  ('primor',      'cei-01',    'Primor Ceilândia',                'QNL 16, Via LN 31 (Setor L Norte)', 'Ceilândia', 'DF', 'PREENCHER', 'PREENCHER', -15.83208, -48.08971),
   ('sao-jorge',   'al-01',     'São Jorge Águas Lindas',          'PREENCHER', 'Águas Lindas de Goiás', 'GO', 'PREENCHER', 'PREENCHER', 0, 0)
 ), limpo as (
   select r.id as rede_id, v.id_externo, v.nome,
