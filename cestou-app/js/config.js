@@ -6,6 +6,6 @@
 // Deixe supabaseUrl vazio para usar o servidor de demonstração local
 // (npm run demo), que responde as mesmas RPCs com dados fictícios.
 export const CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://ociuzhoahkdnegpdfajt.supabase.co',
+  supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jaXV6aG9haGtkbmVncGRmYWp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjQ5OTQsImV4cCI6MjExMjQ0MDk5NH0.aVX8iGeqmhYYXZuoCoh12gj37DpRXzr6t8Xi_s_i_DE',
 };
