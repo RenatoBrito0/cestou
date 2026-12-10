@@ -26,7 +26,7 @@ on conflict (slug) do update set plataforma = excluded.plataforma, site = coales
 -- Correções de cadastros antigos (rodam antes da lista; mantêm o id da loja, sem duplicar):
 --   o seller 295 é o Atacadão Brasília SIA (estava como "Taguatinga/Águas Claras");
 --   o 232 é o de Valparaíso (BR-040). O "Atacadão" de Águas Lindas no OpenStreetMap é "Atacadão Dia a Dia", OUTRA rede,
---   e o pickup-points do Atacadão não mostra filial em Águas Lindas: a loja sai do ar até termos a coordenada de Valparaíso.
+--   e o pickup-points do Atacadão não mostra filial em Águas Lindas: a loja antiga vira a de Valparaíso (a lista abaixo põe a coordenada e reativa).
 update lojas set nome = 'Atacadão Brasília SIA'
  where nome = 'Atacadão Taguatinga/Águas Claras' and id_externo_loja = 'atacadaobr295'
    and rede_id = (select id from redes where slug = 'atacadao');
@@ -47,10 +47,10 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
   ('atacadao', 'atacadaobr295', 'Atacadão Brasília SIA',          'SIA Trecho 14 (Guará)', 'Brasília', 'DF', '71200100', 'PREENCHER', -15.7913353, -47.9440887),
   ('atacadao', 'atacadaobr61',  'Atacadão Asa Norte',             'Setor Terminal Norte, Conjunto H, SHCN', 'Brasília', 'DF', '70770100', 'PREENCHER', -15.7359, -47.9077),
   ('atacadao', 'atacadaobr297', 'Atacadão Gama',                  'Área Especial de Indústria 1, Setor Leste', 'Gama', 'DF', '72444210', 'PREENCHER', -15.9982028, -48.0517263),
-  ('atacadao', 'atacadaobr350', 'Atacadão Sobradinho',            'Área Especial para Indústria 2, Lote 7', 'Sobradinho', 'DF', '73020680', 'PREENCHER', -15.454957, -47.615196),
-      -- coordenada do próprio pickup-points; fica ~25 km a nordeste do centro de Sobradinho: conferir no Google Maps
-  ('atacadao', 'atacadaobr232', 'Atacadão Valparaíso',            'Rodovia BR-040', 'Valparaíso de Goiás', 'GO', '72874190', 'PREENCHER', 0, 0),
-      -- seller confirmado pelo CEP 72874-190; falta a coordenada (o pickup-points salvo não cobriu Valparaíso)
+  ('atacadao', 'atacadaobr350', 'Atacadão Sobradinho',            'Área Especial para Indústria 10, BR-020', 'Sobradinho', 'DF', '73020680', 'PREENCHER', -15.6517, -47.7852),
+      -- coordenada conferida pelo Renato (10/12/2026); a do pickup-points (-15.45496, -47.61520) caía ~25 km a nordeste
+  ('atacadao', 'atacadaobr232', 'Atacadão Valparaíso',            'Rodovia BR-040', 'Valparaíso de Goiás', 'GO', '72874190', 'PREENCHER', -16.0654, -47.9789),
+      -- seller pelo CEP 72874-190; coordenada conferida pelo Renato (10/12/2026). Canal de venda "2" (ver 002)
 
   -- Super Adega: o e-commerce Ibecom sai de um único CD/matriz para o DF (o X-IB-Store-Id não muda por filial/CEP),
   -- então todas as fachadas usam '67e4246870f36a70e0746d56' e recebem o mesmo preço do site.

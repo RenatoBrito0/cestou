@@ -17,12 +17,13 @@
 -- (146 termos x 5 produtos ~ 700 chamadas ~ 50 min por filial; produtos repetidos são pulados).
 -- Sellers do DF e Entorno (um por filial, preços diferentes; conferidos em 10/12/2026, ver 006):
 --   14 Taguatinga · 343 Taguatinga Pistão Sul · 295 Brasília SIA · 61 Asa Norte · 297 Gama · 350 Sobradinho · 232 Valparaíso
--- Uma config sem loja ativa no 006 não é coletada (o 232 entra quando Valparaíso tiver coordenada).
+-- salesChannel: as filiais do DF usam o canal "1"; Valparaíso (GO) usa o canal "2", com sortimento próprio
+-- (no canal 1 o 232 responde "Missing slug or id" para tudo; no 2, Arroz Butuí 5kg sku 13715 = R$ 21,99, conferido em 10/12/2026).
+-- Uma config sem loja ativa no 006 não é coletada.
 -- Rodem um seller por vez (o coletor e o workflow já fazem isso): dois em paralelo dobram o risco de 429.
 insert into coleta_config (rede_id, id_externo_loja, config)
-select r.id, s.seller, '{
+select r.id, s.seller, jsonb_build_object('salesChannel', s.canal) || '{
   "baseUrl": "https://www.atacadao.com.br",
-  "salesChannel": "1",
   "intervaloMs": 4000,
   "maxProdutosPorTermo": 5,
   "maxPaginasCesta": 1,
@@ -30,7 +31,8 @@ select r.id, s.seller, '{
   "limiteVariacao": 0.5,
   "consultas": []
 }'::jsonb
-  from redes r cross join (values ('atacadaobr14'), ('atacadaobr343'), ('atacadaobr295'), ('atacadaobr61'), ('atacadaobr297'), ('atacadaobr350'), ('atacadaobr232')) s(seller)
+  from redes r cross join (values ('atacadaobr14', '1'), ('atacadaobr343', '1'), ('atacadaobr295', '1'), ('atacadaobr61', '1'),
+                                   ('atacadaobr297', '1'), ('atacadaobr350', '1'), ('atacadaobr232', '2')) s(seller, canal)
  where r.slug = 'atacadao'
 on conflict (rede_id, id_externo_loja) do update set config = excluded.config, ativa = true;
 
