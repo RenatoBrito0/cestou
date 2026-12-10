@@ -2,7 +2,12 @@
 #   06h (09:00 UTC): coleta COMPLETA  -> busca os termos da cesta e pega as promoções da abertura
 #   12h (15:00 UTC): RECONFERIR       -> só o preço dos produtos que já estão no banco
 #   18h (21:00 UTC): RECONFERIR       -> preço fresco para quem compra depois do trabalho
-# Também roda pelo botão "Run workflow" (aba Actions), escolhendo o modo.
+# Também roda pelo botão "Run workflow" (aba Actions), escolhendo o modo (e, se quiser, um seller só).
+#
+# Divisão por filial: o job "alvos" lê no banco os sellers ativos (config ativa + loja ativa) e o job "coletar"
+# roda UM seller por job (matrix). Assim cada job leva ~1-1,5 h na completa, longe do limite de 6 h do GitHub,
+# e filial nova cadastrada no 006/002 entra sozinha, sem mexer aqui.
+# No máximo 2 sellers ao mesmo tempo: o Atacadão devolve 429 se apertar (o robô já espera 4 s entre chamadas).
 #
 # Segredos: Settings > Secrets and variables > Actions > Repository secrets
 #   DATABASE_URL (obrigatório), SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -17,32 +22,39 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: 'completa (busca tudo, 2-3 h) ou reconferir (só preço dos já conhecidos, minutos)'
+        description: 'completa (busca tudo, ~1-1,5 h por filial) ou reconferir (só preço dos já conhecidos, minutos)'
         type: choice
         options: [completa, reconferir]
         default: reconferir
+      alvo:
+        description: 'Opcional: um seller só (ex.: atacadaobr14). Vazio = todos os ativos'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
-# Uma coleta por vez; a próxima espera a anterior terminar (o robô também tem trava no banco)
+# Uma execução do workflow por vez; a próxima espera a anterior terminar (o robô também tem trava no banco)
 concurrency:
   group: coletar-precos
   cancel-in-progress: false
 
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  # 06h = completa; 12h e 18h = reconferir; botão = o que for escolhido
+  MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || (github.event.schedule == '0 9 * * *' && 'completa' || 'reconferir') }}
+
 jobs:
-  coletar:
+  alvos:
     runs-on: ubuntu-latest
-    timeout-minutes: 330 # a completa leva 2-3 h com 4 s entre chamadas; o GitHub corta em 6 h
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: cestou-robo/cestou-robo
-    env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      # 06h = completa; 12h e 18h = reconferir; botão = o que for escolhido
-      MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || (github.event.schedule == '0 9 * * *' && 'completa' || 'reconferir') }}
+    outputs:
+      lista: ${{ steps.lista.outputs.lista }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,6 +78,50 @@ jobs:
       - name: Testes do robô
         run: npm run testar
 
-      - name: Coletar (${{ env.MODO }})
+      - name: Sellers ativos
+        id: lista
+        env:
+          ALVO_ESCOLHIDO: ${{ inputs.alvo }}
+        run: |
+          if [ -n "$ALVO_ESCOLHIDO" ]; then
+            lista=$(jq -cn --arg a "$ALVO_ESCOLHIDO" '[$a]')
+          else
+            lista=$(npm run -s listar-alvos | tail -n 1)
+          fi
+          echo "Sellers: $lista"
+          if [ "$(echo "$lista" | jq 'length')" = "0" ]; then
+            echo "::error::Nenhum seller ativo (confira coleta_config e lojas no banco)."
+            exit 1
+          fi
+          echo "lista=$lista" >> "$GITHUB_OUTPUT"
+
+  coletar:
+    needs: alvos
+    runs-on: ubuntu-latest
+    timeout-minutes: 180 # um seller: a completa leva ~1-1,5 h com 4 s entre chamadas
+    strategy:
+      fail-fast: false # um seller bloqueado não derruba os outros
+      max-parallel: 2
+      matrix:
+        alvo: ${{ fromJSON(needs.alvos.outputs.lista) }}
+    name: coletar (${{ matrix.alvo }})
+    defaults:
+      run:
+        working-directory: cestou-robo/cestou-robo
+    env:
+      ALVO: ${{ matrix.alvo }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cestou-robo/cestou-robo/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Coletar ${{ matrix.alvo }} (${{ env.MODO }})
         run: |
           if [ "$MODO" = "completa" ]; then npm run coletar; else npm run reconferir; fi

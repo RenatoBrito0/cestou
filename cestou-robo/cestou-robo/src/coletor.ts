@@ -14,17 +14,19 @@ const MAX_ERROS_SEGUIDOS = 5;   // desiste do alvo depois disso
 /** completa: busca os termos da cesta e consultas da config. reconferir: só o preço dos produtos já conhecidos. */
 export type ModoColeta = 'completa' | 'reconferir';
 
-export async function rodarColeta(modo: ModoColeta = 'completa'): Promise<Resumo[]> {
-  const trava = await tentarTrava();
+/** alvo = um seller só (id_externo_loja), usado pelo GitHub Actions para dividir a coleta por filial. */
+export async function rodarColeta(modo: ModoColeta = 'completa', alvo: string | null = null): Promise<Resumo[]> {
+  const trava = await tentarTrava(alvo);
   if (!trava) {
-    console.log('[robô] outra coleta já está rodando, saindo.');
+    console.log(`[robô] outra coleta ${alvo ? `de ${alvo} (ou de tudo) ` : ''}já está rodando, saindo.`);
     return [];
   }
   const t0 = Date.now();
   try {
-    const orfas = await fecharColetasOrfas();
+    const orfas = await fecharColetasOrfas(alvo);
     if (orfas) console.log(`[robô] ${orfas} coleta(s) interrompida(s) antes marcada(s) como "falhou"`);
-    const alvos = await carregarAlvos();
+    const alvos = await carregarAlvos(alvo);
+    if (alvo && !alvos.length) console.log(`[robô] alvo ${alvo}: sem config ativa com loja ativa, nada a coletar`);
     const termosCesta = modo === 'completa' && alvos.some((a) => a.config.usarCesta) ? await carregarTermosCesta() : [];
     console.log(
       `[robô] início ${new Date().toISOString()} (modo ${modo}): ${alvos.length} alvo(s), ${termosCesta.length} termo(s) da cesta`,

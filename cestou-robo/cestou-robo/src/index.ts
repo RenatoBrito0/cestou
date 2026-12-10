@@ -6,10 +6,12 @@ import { pool } from './db.js';
 const HORARIO = process.env.CRON_HORARIO ?? '0 6 * * *'; // todo dia às 06:00
 // --reconferir: só o preço dos produtos que já estão no banco (sem refazer a busca)
 const MODO: ModoColeta = process.argv.includes('--reconferir') ? 'reconferir' : 'completa';
+// ALVO=atacadaobr14: só esse seller (o GitHub Actions roda um job por seller). Vazio: todos.
+const ALVO = process.env.ALVO?.trim() || null;
 
 if (process.argv.includes('--agora')) {
   // npm run coletar: roda uma vez e sai (bom para teste e para cron externo)
-  rodarColeta(MODO)
+  rodarColeta(MODO, ALVO)
     .then(async (resumos) => {
       await pool.end();
       // Código de saída 1 se alguma loja falhou ou foi bloqueada: o GitHub Actions mostra a execução em vermelho

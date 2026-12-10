@@ -41,7 +41,9 @@ O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o proces
 | 12h | 15:00 | reconferir |
 | 18h | 21:00 | reconferir |
 
-- Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo.
+- **Um job por filial (seller):** o job `alvos` roda `npm run -s listar-alvos` (config ativa + loja ativa no banco) e a `matrix` roda cada seller num job próprio, no máximo 2 ao mesmo tempo. Cada job da completa leva ~1-1,5 h (limite do job: 3 h). Filial nova cadastrada no `006`/`002` entra sozinha.
+- Localmente: `ALVO=atacadaobr14 npm run coletar` coleta só esse seller. Sem `ALVO`, coleta todos, um por vez. Travas no banco: jobs de sellers diferentes rodam juntos; o mesmo seller nunca roda duas vezes; uma coleta de tudo não roda junto com nenhum job.
+- Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo e, se quiser, um seller só.
 - As variáveis vêm só dos Repository secrets `DATABASE_URL`, `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O robô hoje usa só a `DATABASE_URL`.
 - O GitHub pode atrasar execuções agendadas, às vezes em mais de 30 min, em horários de pico.
 - Em repositório público, o GitHub desliga os agendamentos depois de 60 dias sem nenhum commit. Para religar, basta um push ou ativar o workflow de novo na aba Actions.

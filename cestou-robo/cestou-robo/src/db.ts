@@ -13,24 +13,50 @@ export const pool = new pg.Pool({
 
 const TRAVA = 726_001; // número fixo do advisory lock do robô
 
-/** Impede duas coletas ao mesmo tempo (ex.: duas instâncias do robô no ar). */
-export async function tentarTrava(): Promise<pg.PoolClient | null> {
+export interface Trava {
+  cli: pg.PoolClient;
+  alvo: string | null;
+}
+
+/**
+ * Impede duas coletas do mesmo alvo ao mesmo tempo.
+ * Sem alvo (coleta de tudo): trava exclusiva na chave do robô; nada mais roda junto.
+ * Com alvo (um seller por job no GitHub Actions): trava COMPARTILHADA na chave do robô
+ * (vários sellers rodam juntos, mas não junto com uma coleta de tudo) + trava exclusiva do seller.
+ */
+export async function tentarTrava(alvo: string | null = null): Promise<Trava | null> {
   const cli = await pool.connect();
-  const { rows } = await cli.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [TRAVA]);
-  if (rows[0]?.ok) return cli;
+  if (!alvo) {
+    const { rows } = await cli.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [TRAVA]);
+    if (rows[0]?.ok) return { cli, alvo };
+    cli.release();
+    return null;
+  }
+  const { rows } = await cli.query<{ ok: boolean }>('select pg_try_advisory_lock_shared($1) as ok', [TRAVA]);
+  if (rows[0]?.ok) {
+    const r2 = await cli.query<{ ok: boolean }>('select pg_try_advisory_lock($1, hashtext($2)) as ok', [TRAVA, alvo]);
+    if (r2.rows[0]?.ok) return { cli, alvo };
+    await cli.query('select pg_advisory_unlock_shared($1)', [TRAVA]);
+  }
   cli.release();
   return null;
 }
 
-export async function liberarTrava(cli: pg.PoolClient): Promise<void> {
+export async function liberarTrava(t: Trava): Promise<void> {
   try {
-    await cli.query('select pg_advisory_unlock($1)', [TRAVA]);
+    if (t.alvo) {
+      await t.cli.query('select pg_advisory_unlock($1, hashtext($2))', [TRAVA, t.alvo]);
+      await t.cli.query('select pg_advisory_unlock_shared($1)', [TRAVA]);
+    } else {
+      await t.cli.query('select pg_advisory_unlock($1)', [TRAVA]);
+    }
   } finally {
-    cli.release();
+    t.cli.release();
   }
 }
 
-export async function carregarAlvos(): Promise<Alvo[]> {
+/** alvo = id_externo_loja (ex.: atacadaobr14): só esse seller. Sem alvo: todos os ativos. */
+export async function carregarAlvos(alvo: string | null = null): Promise<Alvo[]> {
   const { rows } = await pool.query<{
     config_id: string;
     rede_id: string;
@@ -46,9 +72,9 @@ export async function carregarAlvos(): Promise<Alvo[]> {
       from coleta_config c
       join redes r on r.id = c.rede_id
       join lojas l on l.rede_id = c.rede_id and l.id_externo_loja = c.id_externo_loja and l.ativa
-     where c.ativa
+     where c.ativa and ($1::text is null or c.id_externo_loja = $1)
      group by c.id, r.slug, r.plataforma
-     order by r.slug`);
+     order by r.slug, c.id_externo_loja`, [alvo]);
   return rows.map((r) => ({
     configId: r.config_id,
     redeId: r.rede_id,
@@ -137,13 +163,15 @@ export async function carregarIdsConhecidos(redeId: string, lojaIds: string[]): 
 
 /**
  * Coletas que ficaram "rodando" porque o processo morreu (máquina desligada, job cancelado).
- * Só é chamada por quem segura a trava, então nenhuma delas está de fato rodando.
+ * Só é chamada por quem segura a trava (do alvo, ou a exclusiva de tudo), então nenhuma delas está de fato rodando.
+ * Com alvo, mexe só nas coletas daquele seller: as dos outros jobs em paralelo continuam.
  */
-export async function fecharColetasOrfas(): Promise<number> {
+export async function fecharColetasOrfas(alvo: string | null = null): Promise<number> {
   const { rowCount } = await pool.query(
     `update coletas set status = 'falhou', terminada_em = coalesce(terminada_em, now()),
             mensagem = coalesce(mensagem, 'interrompida: o processo terminou antes de fechar a coleta')
-      where status = 'rodando'`,
+      where status = 'rodando' and ($1::text is null or id_externo_loja = $1)`,
+    [alvo],
   );
   return rowCount ?? 0;
 }

@@ -55,3 +55,6 @@ cestou-robo/cestou-robo/exemplos/*.txt
 # Documentos internos (não vão para o repositório público)
 Cestou-contexto.pdf
 poc-nfce-df.pdf
+
+# JSON do Atacadão salvos pelo navegador (regions/pickup-points), só para descobrir filiais
+lugaresJson/

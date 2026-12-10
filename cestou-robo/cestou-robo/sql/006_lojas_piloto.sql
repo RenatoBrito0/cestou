@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Cestou · 006: filiais reais do piloto (fonte única do cadastro de lojas)
--- Ceilândia · Taguatinga/Águas Claras · Águas Lindas
+-- Atacadão no DF e Entorno (todas as filiais) · regionais de Ceilândia/Taguatinga/Águas Lindas
 --
 -- COMO PREENCHER (por filial):
 --   endereco / cep : fachada ou Google Maps
@@ -23,25 +23,34 @@ insert into redes (slug, nome, plataforma, site) values
   ('sao-jorge',   'São Jorge',   'manual', null)
 on conflict (slug) do update set plataforma = excluded.plataforma, site = coalesce(excluded.site, redes.site);
 
+-- Correções de cadastros antigos (rodam antes da lista; mantêm o id da loja, sem duplicar):
+--   o seller 295 é o Atacadão Brasília SIA (estava como "Taguatinga/Águas Claras");
+--   o 232 é o de Valparaíso (BR-040). O "Atacadão" de Águas Lindas no OpenStreetMap é "Atacadão Dia a Dia", OUTRA rede,
+--   e o pickup-points do Atacadão não mostra filial em Águas Lindas: a loja sai do ar até termos a coordenada de Valparaíso.
+update lojas set nome = 'Atacadão Brasília SIA'
+ where nome = 'Atacadão Taguatinga/Águas Claras' and id_externo_loja = 'atacadaobr295'
+   and rede_id = (select id from redes where slug = 'atacadao');
+update lojas set nome = 'Atacadão Valparaíso', endereco = 'Rodovia BR-040', cidade = 'Valparaíso de Goiás', uf = 'GO',
+       cep = '72874190', lat = null, lng = null, ativa = false
+ where nome = 'Atacadão Águas Lindas' and id_externo_loja = 'atacadaobr232'
+   and rede_id = (select id from redes where slug = 'atacadao');
+
 with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (values
-  -- Atacadão (Carrefour). Atenção: "Atacadão Dia a Dia" é OUTRA rede.
-  -- Sellers confirmados em 09/12/2026 pelo seletor de CEP do site:
-  --   atacadaobr295 = Taguatinga
-  --   atacadaobr232 = Águas Lindas (CEP 72874-190; conferido na BrowserProductQuery em 10/12/2026)
-  --     ATENÇÃO: no ViaCEP, 72874-190 é "Rodovia BR-040, Valparaíso de Goiás" (CEPs de Águas Lindas começam com 729).
-  --     Se o 232 for o Atacadão de Valparaíso, esta linha precisa de nome/coordenada de Valparaíso (confirmar no pickup-points).
-  --   atacadaobr61  = Asa Norte (CEP 70770-110)
-  --   atacadaobr343 = validado no 1º teste, filial física ainda não identificada (só tem config no 002, sem loja aqui)
-  -- Cada filial tem o PRÓPRIO seller, com preço e sortimento próprios (ex.: Arroz Butuí 5kg R$ 21,99 no 232).
-  ('atacadao',    'atacadaobr295', 'Atacadão Ceilândia',              'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0::float8, 0::float8),
-      -- OpenStreetMap (10/12/2026): NÃO há Atacadão (Carrefour) em Ceilândia; o da QNN 9 é "Atacadão Dia a Dia", OUTRA rede.
-      -- Fica sem coordenada (fora do ranking) até alguém confirmar que existe. O de Taguatinga (Av. Elmo Serejo) fica a 3-6 km do centro de Ceilândia.
-  ('atacadao',    'atacadaobr295', 'Atacadão Taguatinga/Águas Claras','Av. Elmo Serejo, SIG Taguatinga', 'Taguatinga', 'DF', 'PREENCHER', 'PREENCHER', -15.83256, -48.08091),
-      -- coordenada: OpenStreetMap way/47158549 (10/12/2026)
-  ('atacadao',    'atacadaobr232', 'Atacadão Águas Lindas',           'Alameda Buenos Aires, Mansões Olinda', 'Águas Lindas de Goiás', 'GO', 'PREENCHER', 'PREENCHER', -15.73643, -48.27273),
-      -- coordenada: OpenStreetMap way/973590354 (10/12/2026)
-  ('atacadao',    'atacadaobr61',  'Atacadão Asa Norte',            'Setor Terminal Norte', 'Brasília', 'DF', '70770110', 'PREENCHER', -15.73497, -47.90485),
-      -- coordenada: OpenStreetMap way/208868386. Fora da área do piloto: só entra no ranking com raio que alcance a Asa Norte
+  -- Atacadão (Carrefour). Atenção: "Atacadão Dia a Dia" é OUTRA rede (é o de Ceilândia QNN 9 e o de Águas Lindas).
+  -- Cada filial tem o PRÓPRIO seller, com preço e sortimento próprios.
+  -- Fonte (10/12/2026): /api/checkout/pub/regions (seller por CEP) e /pickup-points (endereço e coordenadas),
+  -- salvos pelo navegador em lugaresJson/, e conferidos na BrowserProductQuery (o seller devolve preço).
+  --   atacadaobr8 aparece no pickup-points da Taguatinga, mas NÃO devolve preço: o seller que vende é o 14.
+  --   Recanto das Emas (CEP 72600-000): regions sem seller (não há filial lá).
+  ('atacadao', 'atacadaobr14',  'Atacadão Taguatinga',            'QNL 01, Setor L Norte, Área Especial 03', 'Taguatinga', 'DF', '72105508', 'PREENCHER', -15.8290503::float8, -48.0869397::float8),
+  ('atacadao', 'atacadaobr343', 'Atacadão Taguatinga Pistão Sul', 'QS 3, Rua 420, Lote 2, Areal (Águas Claras)', 'Brasília', 'DF', '71953100', 'PREENCHER', -15.8683294, -48.0196546),
+  ('atacadao', 'atacadaobr295', 'Atacadão Brasília SIA',          'SIA Trecho 14 (Guará)', 'Brasília', 'DF', '71200100', 'PREENCHER', -15.7913353, -47.9440887),
+  ('atacadao', 'atacadaobr61',  'Atacadão Asa Norte',             'Setor Terminal Norte, Conjunto H, SHCN', 'Brasília', 'DF', '70770100', 'PREENCHER', -15.7359, -47.9077),
+  ('atacadao', 'atacadaobr297', 'Atacadão Gama',                  'Área Especial de Indústria 1, Setor Leste', 'Gama', 'DF', '72444210', 'PREENCHER', -15.9982028, -48.0517263),
+  ('atacadao', 'atacadaobr350', 'Atacadão Sobradinho',            'Área Especial para Indústria 2, Lote 7', 'Sobradinho', 'DF', '73020680', 'PREENCHER', -15.454957, -47.615196),
+      -- coordenada do próprio pickup-points; fica ~25 km a nordeste do centro de Sobradinho: conferir no Google Maps
+  ('atacadao', 'atacadaobr232', 'Atacadão Valparaíso',            'Rodovia BR-040', 'Valparaíso de Goiás', 'GO', '72874190', 'PREENCHER', 0, 0),
+      -- seller confirmado pelo CEP 72874-190; falta a coordenada (o pickup-points salvo não cobriu Valparaíso)
 
   -- Super Adega: o e-commerce Ibecom sai de um único CD/matriz para o DF (o X-IB-Store-Id não muda por filial/CEP),
   -- então todas as fachadas usam '67e4246870f36a70e0746d56' e recebem o mesmo preço do site.
@@ -69,7 +78,7 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
   update lojas l
      set id_externo_loja = coalesce(nullif(x.id_externo, 'PREENCHER'), l.id_externo_loja),
          endereco = coalesce(x.endereco, l.endereco), cidade = x.cidade, uf = x.uf,
-         cep = coalesce(x.cep, l.cep), cnpj = coalesce(x.cnpj, l.cnpj), lat = x.lat, lng = x.lng
+         cep = coalesce(x.cep, l.cep), cnpj = coalesce(x.cnpj, l.cnpj), lat = x.lat, lng = x.lng, ativa = true
     from limpo x
    where l.rede_id = x.rede_id and l.nome = x.nome
   returning l.nome
