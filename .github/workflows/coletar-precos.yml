@@ -1,0 +1,71 @@
+# Coleta de preços do robô (cestou-robo/cestou-robo) em 3 horários de Brasília (UTC-3, sem horário de verão):
+#   06h (09:00 UTC): coleta COMPLETA  -> busca os termos da cesta e pega as promoções da abertura
+#   12h (15:00 UTC): RECONFERIR       -> só o preço dos produtos que já estão no banco
+#   18h (21:00 UTC): RECONFERIR       -> preço fresco para quem compra depois do trabalho
+# Também roda pelo botão "Run workflow" (aba Actions), escolhendo o modo.
+#
+# Segredos: Settings > Secrets and variables > Actions > Repository secrets
+#   DATABASE_URL (obrigatório), SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+# Nada de .env no repositório: as variáveis vêm só dos secrets.
+name: Coletar preços
+
+on:
+  schedule:
+    - cron: '0 9 * * *'   # 06h Brasília: completa
+    - cron: '0 15 * * *'  # 12h Brasília: reconferir
+    - cron: '0 21 * * *'  # 18h Brasília: reconferir
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'completa (busca tudo, 2-3 h) ou reconferir (só preço dos já conhecidos, minutos)'
+        type: choice
+        options: [completa, reconferir]
+        default: reconferir
+
+permissions:
+  contents: read
+
+# Uma coleta por vez; a próxima espera a anterior terminar (o robô também tem trava no banco)
+concurrency:
+  group: coletar-precos
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330 # a completa leva 2-3 h com 4 s entre chamadas; o GitHub corta em 6 h
+    defaults:
+      run:
+        working-directory: cestou-robo/cestou-robo
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # 06h = completa; 12h e 18h = reconferir; botão = o que for escolhido
+      MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || (github.event.schedule == '0 9 * * *' && 'completa' || 'reconferir') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cestou-robo/cestou-robo/package-lock.json
+
+      - name: Conferir segredos
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta o secret DATABASE_URL (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "Modo: $MODO"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Testes do robô
+        run: npm run testar
+
+      - name: Coletar (${{ env.MODO }})
+        run: |
+          if [ "$MODO" = "completa" ]; then npm run coletar; else npm run reconferir; fi

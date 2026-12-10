@@ -1,15 +1,20 @@
 import {
-  abrirColeta, carregarAlvos, carregarTermosCesta, fecharColeta, liberarTrava, processarReportes, registrar, tentarTrava,
+  abrirColeta, carregarAlvos, carregarIdsConhecidos, carregarTermosCesta, fecharColeta, fecharColetasOrfas, liberarTrava,
+  processarReportes, registrar, tentarTrava,
 } from './db.js';
 import { criarFonte } from './fontes/index.js';
 import { Bloqueado } from './http.js';
 import { paraLinha } from './normalizar.js';
-import type { Alvo, LinhaPreco, PaginaColetada, Resumo } from './tipos.js';
+import type { Alvo, Fonte, LinhaPreco, OfertaColetada, PaginaColetada, Resumo } from './tipos.js';
 
-const LOTE = 200;               // itens por chamada ao banco
+const LOTE = 30;                // itens por chamada ao banco (pequeno: os dados aparecem logo e
+                                // um processo interrompido perde pouco)
 const MAX_ERROS_SEGUIDOS = 5;   // desiste do alvo depois disso
 
-export async function rodarColeta(): Promise<Resumo[]> {
+/** completa: busca os termos da cesta e consultas da config. reconferir: só o preço dos produtos já conhecidos. */
+export type ModoColeta = 'completa' | 'reconferir';
+
+export async function rodarColeta(modo: ModoColeta = 'completa'): Promise<Resumo[]> {
   const trava = await tentarTrava();
   if (!trava) {
     console.log('[robô] outra coleta já está rodando, saindo.');
@@ -17,10 +22,12 @@ export async function rodarColeta(): Promise<Resumo[]> {
   }
   const t0 = Date.now();
   try {
+    const orfas = await fecharColetasOrfas();
+    if (orfas) console.log(`[robô] ${orfas} coleta(s) interrompida(s) antes marcada(s) como "falhou"`);
     const alvos = await carregarAlvos();
-    const termosCesta = alvos.some((a) => a.config.usarCesta) ? await carregarTermosCesta() : [];
+    const termosCesta = modo === 'completa' && alvos.some((a) => a.config.usarCesta) ? await carregarTermosCesta() : [];
     console.log(
-      `[robô] início ${new Date().toISOString()}: ${alvos.length} alvo(s), ${termosCesta.length} termo(s) da cesta`,
+      `[robô] início ${new Date().toISOString()} (modo ${modo}): ${alvos.length} alvo(s), ${termosCesta.length} termo(s) da cesta`,
     );
 
     // Redes diferentes rodam em paralelo; dentro da mesma rede, uma loja por vez.
@@ -29,7 +36,7 @@ export async function rodarColeta(): Promise<Resumo[]> {
     const grupos = await Promise.all(
       [...porRede.values()].map(async (lista) => {
         const out: Resumo[] = [];
-        for (const a of lista) out.push(await coletarAlvo(a, termosCesta));
+        for (const a of lista) out.push(await coletarAlvo(a, termosCesta, modo));
         return out;
       }),
     );
@@ -55,9 +62,40 @@ function montarConsultas(alvo: Alvo, termosCesta: string[]): { termo: string; ma
   return [...out].map(([termo, maxPaginas]) => ({ termo, maxPaginas }));
 }
 
-async function coletarAlvo(alvo: Alvo, termosCesta: string[]): Promise<Resumo> {
+/**
+ * Modo reconferir: pede o preço atual de cada produto já conhecido, um por vez, e entrega as ofertas
+ * a `aoOfertar`. Mesmas regras da coleta normal: bloqueio (401/403) para tudo; 5 erros seguidos, desiste.
+ */
+export async function reconferirIds(
+  fonte: Fonte,
+  ids: string[],
+  aoOfertar: (o: OfertaColetada) => Promise<void>,
+): Promise<{ consultas: number; erros: number }> {
+  let consultas = 0;
+  let erros = 0;
+  let errosSeguidos = 0;
+  for (const id of ids) {
+    consultas++;
+    let o: OfertaColetada | null;
+    try {
+      o = await fonte.reconferirProduto!(id);
+      errosSeguidos = 0;
+    } catch (e) {
+      if (e instanceof Bloqueado) throw e;
+      erros++;
+      errosSeguidos++;
+      console.warn(`[robô] reconferir ${id}: ${(e as Error).message}`);
+      if (errosSeguidos >= MAX_ERROS_SEGUIDOS) throw new Error(`${MAX_ERROS_SEGUIDOS} erros seguidos`);
+      continue;
+    }
+    if (o) await aoOfertar(o);
+  }
+  return { consultas, erros };
+}
+
+async function coletarAlvo(alvo: Alvo, termosCesta: string[], modo: ModoColeta): Promise<Resumo> {
   const r: Resumo = {
-    alvo: `${alvo.redeSlug} · ${alvo.nomeLojas}`,
+    alvo: `${alvo.redeSlug} · ${alvo.nomeLojas}${modo === 'reconferir' ? ' (reconferir)' : ''}`,
     paginas: 0, itens: 0, novos: 0, alterados: 0, iguais: 0, suspeitos: 0, erros: 0, ms: 0, status: 'ok',
   };
   const t0 = Date.now();
@@ -81,7 +119,26 @@ async function coletarAlvo(alvo: Alvo, termosCesta: string[]): Promise<Resumo> {
     await fonte.preparar?.();
     let errosSeguidos = 0;
 
-    for (const { termo: consulta, maxPaginas } of montarConsultas(alvo, termosCesta)) {
+    if (modo === 'reconferir') {
+      if (!fonte.reconferirProduto) {
+        r.mensagem = 'reconferir não suportado por esta fonte: pulada';
+      } else {
+        const ids = await carregarIdsConhecidos(alvo.redeId, alvo.lojaIds);
+        if (!ids.length) r.mensagem = 'nada para reconferir: rode a coleta completa antes';
+        console.log(`[robô] ${r.alvo}: reconferindo ${ids.length} produto(s)`);
+        const res = await reconferirIds(fonte, ids, async (o) => {
+          const linha = paraLinha(o);
+          if (!linha) return;
+          buffer.push(linha);
+          r.itens++;
+          if (buffer.length >= LOTE) await descarregar();
+        });
+        r.paginas += res.consultas;
+        r.erros += res.erros;
+      }
+    }
+
+    for (const { termo: consulta, maxPaginas } of modo === 'completa' ? montarConsultas(alvo, termosCesta) : []) {
       for (let p = 0; p < maxPaginas; p++) {
         let pagina: PaginaColetada;
         try {

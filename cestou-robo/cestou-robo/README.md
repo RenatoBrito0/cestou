@@ -20,13 +20,33 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais) e `002_seed_exemplo.sql` (config de coleta). Troque os PREENCHER antes.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta) e `007_permissoes.sql`. Troque os PREENCHER antes.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
 5. Deixe agendado: `npm run dev` (ou `npm run build && npm start` em produção).
 
-O node-cron precisa de um processo sempre ligado (Railway, Render, Fly, VPS). Se preferir não manter servidor, rode `npm run coletar` por um agendador externo, por exemplo um workflow do GitHub Actions com `cron: '0 9 * * *'` (09:00 UTC = 06:00 em Brasília).
+### Dois modos
+
+- `npm run coletar`: **completa**. Busca os 146 termos da cesta em cada filial; leva de 1 a 1h30 por seller do Atacadão.
+- `npm run reconferir`: **só o preço** dos produtos que já estão no banco para aquela filial, com 1 chamada por produto e sem a busca. Leva poucos minutos. Antes da primeira coleta completa, não há o que reconferir.
+
+O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o processo morrer no meio, a próxima execução marca a coleta interrompida como `falhou`. O processo sai com código 1 se alguma filial terminar como `falhou` ou `bloqueado`.
+
+### Agendado no GitHub Actions (`.github/workflows/coletar-precos.yml`)
+
+| Brasília | UTC | Modo |
+|---|---|---|
+| 06h | 09:00 | completa |
+| 12h | 15:00 | reconferir |
+| 18h | 21:00 | reconferir |
+
+- Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo.
+- As variáveis vêm só dos Repository secrets `DATABASE_URL`, `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O robô hoje usa só a `DATABASE_URL`.
+- O GitHub pode atrasar execuções agendadas, às vezes em mais de 30 min, em horários de pico.
+- Em repositório público, o GitHub desliga os agendamentos depois de 60 dias sem nenhum commit. Para religar, basta um push ou ativar o workflow de novo na aba Actions.
+
+O node-cron (`npm run dev`) continua disponível para quem preferir um servidor sempre ligado. Nesse caso, use `CRON_HORARIO` no `.env`.
 
 ## Como o upsert funciona
 

@@ -96,6 +96,36 @@ export async function processarReportes(): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+/**
+ * Modo reconferir: produtos da rede que já têm preço em alguma das lojas do alvo
+ * (o id_externo_produto é o que a fonte sabe reconsultar). Os mais antigos primeiro.
+ */
+export async function carregarIdsConhecidos(redeId: string, lojaIds: string[]): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    `select pr.id_externo_produto as id
+       from produtos_rede pr
+       join precos pc on pc.produto_id = pr.produto_id and pc.loja_id = any($2::uuid[])
+      where pr.rede_id = $1
+      group by pr.id_externo_produto
+      order by min(pc.coletado_em)`,
+    [redeId, lojaIds],
+  );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Coletas que ficaram "rodando" porque o processo morreu (máquina desligada, job cancelado).
+ * Só é chamada por quem segura a trava, então nenhuma delas está de fato rodando.
+ */
+export async function fecharColetasOrfas(): Promise<number> {
+  const { rowCount } = await pool.query(
+    `update coletas set status = 'falhou', terminada_em = coalesce(terminada_em, now()),
+            mensagem = coalesce(mensagem, 'interrompida: o processo terminou antes de fechar a coleta')
+      where status = 'rodando'`,
+  );
+  return rowCount ?? 0;
+}
+
 export async function abrirColeta(alvo: Alvo): Promise<number> {
   const { rows } = await pool.query<{ id: number }>(
     'insert into coletas (rede_id, id_externo_loja) values ($1, $2) returning id',

@@ -128,6 +128,11 @@ export interface PaginaColetada {
 export interface Fonte {
   preparar?(): Promise<void>;
   coletarPagina(consulta: string, pagina: number): Promise<PaginaColetada>;
+  /**
+   * Modo "reconferir": preço atual de um produto já conhecido, pelo id_externo_produto, sem refazer
+   * a busca. null = a loja não vende mais / sem preço. Fontes sem este método são puladas nesse modo.
+   */
+  reconferirProduto?(idExternoProduto: string): Promise<OfertaColetada | null>;
 }
 
 export interface Resumo {

@@ -1,14 +1,20 @@
 import 'dotenv/config';
 import cron from 'node-cron';
-import { rodarColeta } from './coletor.js';
+import { rodarColeta, type ModoColeta } from './coletor.js';
 import { pool } from './db.js';
 
 const HORARIO = process.env.CRON_HORARIO ?? '0 6 * * *'; // todo dia às 06:00
+// --reconferir: só o preço dos produtos que já estão no banco (sem refazer a busca)
+const MODO: ModoColeta = process.argv.includes('--reconferir') ? 'reconferir' : 'completa';
 
 if (process.argv.includes('--agora')) {
   // npm run coletar: roda uma vez e sai (bom para teste e para cron externo)
-  rodarColeta()
-    .then(() => pool.end())
+  rodarColeta(MODO)
+    .then(async (resumos) => {
+      await pool.end();
+      // Código de saída 1 se alguma loja falhou ou foi bloqueada: o GitHub Actions mostra a execução em vermelho
+      if (resumos.some((r) => r.status === 'falhou' || r.status === 'bloqueado')) process.exitCode = 1;
+    })
     .catch(async (e) => {
       console.error('[robô] falha geral', e);
       await pool.end();
@@ -18,7 +24,7 @@ if (process.argv.includes('--agora')) {
   cron.schedule(
     HORARIO,
     () => {
-      rodarColeta().catch((e) => console.error('[robô] falha geral', e));
+      rodarColeta(MODO).catch((e) => console.error('[robô] falha geral', e));
     },
     { timezone: 'America/Sao_Paulo' },
   );
