@@ -6,7 +6,7 @@
   "description": "Cestou PWA: Busca + Ranking por filial + Histórico (estático, sem build)",
   "scripts": {
     "demo": "node dev/servidor-demo.mjs",
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0"

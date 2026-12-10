@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: 22
       - name: Testes
-        run: node --test cestou-app/test/
+        run: node --test "cestou-app/test/*.test.mjs"
 
       # Só os arquivos que o navegador usa: fica de fora o servidor de demonstração,
       # os testes e o package.json
