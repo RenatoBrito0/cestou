@@ -20,7 +20,7 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app) e `009_so_atacado.sql` (preço só de atacado fora do ranking unitário). Troque os PREENCHER antes.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app) `009_so_atacado.sql` (preço só de atacado fora do ranking unitário) e `010_app_telas.sql` (telas do app: lojas perto, quedas, lista, NFC-e e relato). Troque os PREENCHER antes.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
@@ -117,7 +117,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria) e `009` (preço só de atacado fora do ranking). O app usa só a chave anon e 3 RPCs:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria) `009` (preço só de atacado fora do ranking) e `010` (RPCs das telas Início, Lista e Escanear). O app usa só a chave anon; as 3 RPCs principais:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });

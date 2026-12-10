@@ -1,12 +1,15 @@
 # Cestou · Web App (PWA)
 
-Fluxo: localização (GPS ou CEP) → raio (5/10/20/30 km) → busca → ranking por filial → histórico.
-É estático (HTML + CSS + JS, sem build). Os dados vêm do Supabase por 3 RPCs (`cestou_buscar`, `cestou_ranking` e `cestou_historico`) e pela leitura das tabelas públicas `produtos` e `lojas` (o mapa usa só lojas ativas com coordenada).
+Abas fixas: Início (busca, atalhos, quedas reais e mercados perto), Buscar (ranking por filial e histórico), Lista (compara a cesta inteira por mercado) e Escanear (NFC-e por câmera ou link colado). Local padrão: Ceilândia Sul, DF, 10 km.
+É estático (HTML + CSS + JS, sem build). Os dados vêm do Supabase por RPCs (`cestou_buscar`, `cestou_ranking`, `cestou_historico` e as do SQL `010`) e pela leitura das tabelas públicas `produtos` e `lojas` (o mapa usa só lojas ativas com coordenada).
 
 ```
 index.html            casca do app (cabeçalho verde, busca, área das telas)
 css/app.css           identidade do protótipo (tema claro, #059669)
-js/app.js             telas e rotas (#/local, #/busca, #/produto/<id>, #/historico/<produto>/<loja>)
+js/app.js             telas e rotas (#/inicio, #/busca, #/produto/<id>, #/historico/<produto>/<loja>, #/loja/<id>, #/lista, #/escanear, #/local)
+js/lista.js           lista de compras no aparelho e comparação da cesta por mercado
+js/atalhos.js         atalhos do Início, itens rápidos da lista e locais prontos
+js/qr.js              leitor de QR da NFC-e (BarcodeDetector + câmera)
 js/api.js             chamadas REST ao Supabase (sem SDK)
 js/local.js           CEP (ViaCEP + BrasilAPI/OpenStreetMap, conferidos pelo bairro) e GPS, salvos só no aparelho
 js/mapa.js            mapa da tela de local (Leaflet + OpenStreetMap): ponto, círculo do raio e pinos das lojas
@@ -25,11 +28,11 @@ npm run demo        # http://localhost:5173
 npm test            # testes de formatação e da escolha do ponto do CEP
 ```
 
-O demo roda os SQL reais (`001`, `003`, `004`, `005`) num Postgres embutido, com lojas e preços inventados (marcados "(demo)").
+O demo roda os SQL reais (`001`, `003`, `004`, `005` e `007` a `010`) num Postgres embutido, com lojas e preços inventados (marcados "(demo)").
 
 ## Ligar no Supabase real
 
-1. No SQL Editor, rode nesta ordem: `001`, `003`, `004`, `005`, `006` (com as filiais preenchidas), `002`, `007` (permissões; sem ele o app recebe "permission denied"), `008` (imagem e categoria do produto; rode ANTES de publicar esta versão do app) e `009` (preço só de atacado fora do ranking).
+1. No SQL Editor, rode nesta ordem: `001`, `003`, `004`, `005`, `006` (com as filiais preenchidas), `002`, `007` (permissões; sem ele o app recebe "permission denied"), `008` (imagem e categoria do produto), `009` (preço só de atacado fora do ranking) e `010` (telas Início, Lista e Escanear; rode ANTES de publicar esta versão do app).
 2. Em `js/config.js`, preencha `supabaseUrl` e `supabaseAnonKey` (Project Settings > API). A chave anon é pública: quem protege os dados é o RLS, e o app só consegue ler.
 3. Publique a pasta num host com **HTTPS**, que é obrigatório para o GPS e para instalar o app. Qualquer um destes serve, e todos são gratuitos:
    - Netlify Drop: arrastar a pasta `cestou-app` em app.netlify.com/drop;

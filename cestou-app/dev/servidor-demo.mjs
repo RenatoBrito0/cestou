@@ -1,6 +1,6 @@
 // Servidor de demonstração: serve o app e responde as mesmas RPCs do Supabase
 // (/rest/v1/rpc/cestou_*) com um Postgres embutido (PGlite) rodando os SQL
-// reais do robô (001, 003, 004, 005) + dados FICTÍCIOS.
+// reais do robô (001, 003, 004, 005, 007-010) + dados FICTÍCIOS.
 //   npm run demo   ->  http://localhost:5173
 // Não use em produção: é só para ver as telas sem ter o Supabase pronto.
 import { PGlite } from '@electric-sql/pglite';
@@ -16,10 +16,15 @@ const SQL = resolve(RAIZ, '../cestou-robo/cestou-robo/sql');
 const PORTA = Number(process.env.PORTA ?? 5173);
 
 const db = new PGlite({ extensions: { pg_trgm, pgcrypto } });
+// Papéis do Supabase: os GRANTs do 007/010 precisam deles
+await db.exec('create role anon nologin; create role authenticated nologin; create role service_role nologin;');
 for (const f of ['001_schema.sql', '003_cesta_quarentena_reportes.sql', '004_seed_cesta.sql', '005_busca_ranking.sql']) {
   await db.exec(await readFile(join(SQL, f), 'utf8'));
 }
 await semear();
+for (const f of ['007_permissoes.sql', '008_imagem_produto.sql', '009_so_atacado.sql', '010_app_telas.sql']) {
+  await db.exec(await readFile(join(SQL, f), 'utf8'));
+}
 console.log('[demo] banco pronto (dados fictícios)');
 
 // ------------------------------------------------------------------ dados fictícios
@@ -62,7 +67,11 @@ async function semear() {
     ['tomate', 'Tomate Italiano Kg', 1, 'kg', true, 7.49],
     ['banana', 'Banana Prata Kg', 1, 'kg', true, 5.99],
     ['cerveja-fardo', 'Cerveja Lata Fardo 12x350ml', 4.2, 'l', false, 39.9],
+    ['detergente-ype', 'Detergente Líquido Ypê Neutro 500ml', 0.5, 'l', false, 2.49],
+    ['papel-neve', 'Papel Higiênico Folha Dupla Neve 12 Rolos', 12, 'un', false, 21.9],
   ];
+  const CATEGORIA = { arroz: 'Arroz branco', feijao: 'Feijão', cafe: 'Café torrado e moído', oleo: 'Óleo de soja', acucar: 'Açúcar',
+    leite: 'Leite integral', ovos: 'Ovos', tomate: 'Legume e vegetal', banana: 'Fruta fresca', cerveja: 'Cerveja', detergente: 'Detergente', papel: 'Folha dupla' };
 
   const dia = 86400e3;
   const agora = Date.now();
@@ -79,7 +88,7 @@ async function semear() {
       const ehAtac = k.startsWith('atac') && !porPeso && aleat() > 0.35;
       return {
         id_externo_produto: id, sku: null, gtin: null, codigo_interno: `CST-DEMO-${id.toUpperCase()}`,
-        nome, marca: null, categoria: null, unidade: porPeso ? 'KG' : 'UN', por_peso: porPeso,
+        nome, marca: null, categoria: CATEGORIA[id.split('-')[0]] ?? null, unidade: porPeso ? 'KG' : 'UN', por_peso: porPeso,
         conteudo_qtd: qtd, conteudo_un: un, preco,
         preco_lista: null,
         preco_atacado: ehAtac ? r2(preco * 0.95) : null, qtd_min_atacado: ehAtac ? 6 : null,
@@ -126,8 +135,9 @@ async function semear() {
 }
 
 // ------------------------------------------------------------------ PostgREST mínimo
-const RPCS = new Set(['cestou_buscar', 'cestou_ranking', 'cestou_historico']);
-const TABELAS = { produtos: ['id', 'nome', 'marca', 'conteudo_qtd', 'conteudo_un', 'por_peso'], lojas: ['id', 'nome', 'endereco', 'lat', 'lng'] };
+const RPCS = new Set(['cestou_buscar', 'cestou_ranking', 'cestou_historico', 'cestou_buscar_categorias', 'cestou_lojas_perto',
+  'cestou_quedas', 'cestou_loja_precos', 'cestou_comparar_cesta', 'cestou_enviar_nfce', 'cestou_reportar_preco']);
+const TABELAS = { produtos: ['id', 'nome', 'marca', 'conteudo_qtd', 'conteudo_un', 'por_peso', 'imagem_url', 'categoria'], lojas: ['id', 'nome', 'endereco', 'lat', 'lng'] };
 
 // PostgREST devolve numeric como número JSON; o PGlite devolve como texto.
 const NUMERIC = 1700;
@@ -143,11 +153,16 @@ async function rpc(fn, args) {
   if (!RPCS.has(fn)) return [404, { message: 'função desconhecida' }];
   const nomes = Object.keys(args);
   if (!nomes.every((k) => /^p_[a-z_]+$/.test(k))) return [400, { message: 'argumento inválido' }];
+  // jsonb/array vão como texto JSON (PGlite não converte objeto JS sozinho)
+  const valor = (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : Array.isArray(v) && typeof v[0] === 'object' ? JSON.stringify(v) : v);
   const sql = `select * from ${fn}(${nomes.map((k, i) => `${k} => $${i + 1}`).join(', ')})`;
   try {
-    return [200, comoPostgrest(await db.query(sql, nomes.map((k) => args[k])))];
+    const res = await db.query(sql, nomes.map((k) => valor(args[k])));
+    // função que devolve jsonb (PostgREST devolve o valor direto, não uma linha)
+    if (res.fields.length === 1 && res.fields[0].name === fn) return [200, res.rows[0][fn]];
+    return [200, comoPostgrest(res)];
   } catch (e) {
-    return [400, { message: e.message }];
+    return [400, { code: e.code, message: e.message }];
   }
 }
 

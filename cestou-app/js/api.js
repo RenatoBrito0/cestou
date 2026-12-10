@@ -31,6 +31,10 @@ async function pedir(caminho, opcoes = {}) {
   if (!res.ok) {
     const corpo = await res.text().catch(() => '');
     console.error('[api]', res.status, caminho, corpo);
+    // "raise exception" das funções (código P0001) já vem com mensagem pronta para a tela
+    let j = null;
+    try { j = JSON.parse(corpo); } catch { /* corpo não é JSON */ }
+    if (j?.code === 'P0001' && j.message) throw new ErroApi(j.message);
     throw new ErroApi(`Erro ${res.status} no servidor.`);
   }
   return res.json();
@@ -63,4 +67,44 @@ export async function loja(id) {
 /** Lojas ativas com coordenada, para os pinos do mapa (RLS: só lojas ativas são visíveis). */
 export function lojasNoMapa() {
   return pedir('/lojas?select=id,nome,lat,lng,rede:redes(nome)&lat=not.is.null&lng=not.is.null&order=nome');
+}
+
+// ---- telas novas (SQL 010)
+export function buscarCategorias({ categorias, lat, lng, raio }, signal) {
+  return rpc('cestou_buscar_categorias', { p_padroes: categorias, p_lat: lat, p_lng: lng, p_raio_km: raio }, signal);
+}
+
+export function lojasPerto({ lat, lng, raio }) {
+  return rpc('cestou_lojas_perto', { p_lat: lat, p_lng: lng, p_raio_km: raio });
+}
+
+export function quedas({ lat, lng, raio }) {
+  return rpc('cestou_quedas', { p_lat: lat, p_lng: lng, p_raio_km: raio, p_limite: 12 });
+}
+
+export function precosDaLoja({ lojaId, q = null }, signal) {
+  return rpc('cestou_loja_precos', { p_loja: lojaId, p_q: q }, signal);
+}
+
+export function compararCesta({ itens, lat, lng, raio }, signal) {
+  return rpc('cestou_comparar_cesta', { p_itens: itens, p_lat: lat, p_lng: lng, p_raio_km: raio }, signal);
+}
+
+export function enviarNfce(url) {
+  return rpc('cestou_enviar_nfce', { p_url: url, p_dispositivo: dispositivo() });
+}
+
+export function reportarPreco({ lojaId, produtoId, preco, obs = null }) {
+  return rpc('cestou_reportar_preco', { p_loja: lojaId, p_produto: produtoId, p_preco: preco, p_dispositivo: dispositivo(), p_obs: obs });
+}
+
+/** Id aleatório deste aparelho (sem login): só para limitar abuso nos relatos e notas. */
+export function dispositivo() {
+  const k = 'cestou.dispositivo.v1';
+  let id = localStorage.getItem(k);
+  if (!/^[0-9a-f-]{36}$/i.test(id ?? '')) {
+    id = crypto.randomUUID();
+    localStorage.setItem(k, id);
+  }
+  return id;
 }

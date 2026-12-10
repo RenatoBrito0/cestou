@@ -122,3 +122,18 @@ export function urlImagem(v) {
     return null;
   }
 }
+
+const milhar = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+/** Etiqueta de gôndola: 21.99 -> { reais: '21', centavos: '99' } (centavos em sobrescrito na tela). */
+export function etiqueta(v) {
+  const x = n(v);
+  if (x == null || !Number.isFinite(x)) return null;
+  const cent = Math.round(x * 100);
+  return { reais: milhar.format(Math.floor(cent / 100)), centavos: String(cent % 100).padStart(2, '0') };
+}
+
+/** 7.1 -> "−7,1%" (sinal de menos de verdade); 0 ou nulo -> "" */
+export function textoQueda(pct) {
+  const x = n(pct);
+  return x == null || !(x > 0) ? '' : `−${num1.format(x)}%`;
+}

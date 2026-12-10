@@ -1,14 +1,19 @@
-// Cestou PWA: Localização -> Busca -> Ranking por filial -> Histórico.
-// Rotas por hash (o botão voltar do celular funciona): #/local, #/busca, #/produto/<id>, #/historico/<produto>/<loja>
+// Cestou PWA. Abas: Início, Buscar, Lista, Escanear. Rotas por hash (o voltar do celular funciona):
+// #/inicio, #/busca, #/produto/<id>, #/historico/<produto>/<loja>, #/loja/<id>, #/lista, #/escanear, #/local
 import * as api from './api.js';
+import { CHIPS_INICIO, ITENS_RAPIDOS, LOCAIS_PRONTOS, LOCAL_PADRAO } from './atalhos.js';
 import * as f from './format.js';
 import { svgHistorico } from './grafico.js';
+import * as L from './lista.js';
 import * as loc from './local.js';
 import { criarMapa } from './mapa.js';
+import { lerQr, qrSuportado } from './qr.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const tela = $('#tela');
+const campoBusca = $('#q');
+
 // Miniatura do produto (imagem do cadastro da rede). Sem imagem, ou se ela falhar, fica um quadrado vazio.
 const miniatura = (url, classe) => {
   const u = f.urlImagem(url);
@@ -16,11 +21,18 @@ const miniatura = (url, classe) => {
     ? `<img class="${classe}" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.removeAttribute('src');this.classList.add('vazia')">`
     : `<span class="${classe} vazia" aria-hidden="true"></span>`;
 };
-const campoBusca = $('#q');
+// Preço em forma de etiqueta de gôndola: R$ pequeno, reais grandes, centavos em cima
+const etiqueta = (v, classe = '') => {
+  const e = f.etiqueta(v);
+  return e
+    ? `<span class="etq ${classe}" aria-label="${esc(f.moeda(v))}"><span class="etq-rs" aria-hidden="true">R$</span><span class="etq-r" aria-hidden="true">${e.reais}</span><span class="etq-c" aria-hidden="true">,${e.centavos}</span></span>`
+    : '';
+};
 
 const estado = {
-  local: loc.carregar(),
+  local: loc.carregar() ?? { ...LOCAL_PADRAO },
   q: sessionStorage.getItem('cestou.q') ?? '',
+  categoria: null,   // chip de categoria escolhido no Início ({ rotulo, categorias })
   fardos: false,
   resultados: [],
   produtos: new Map(), // id -> produto (vindo da busca), para o cabeçalho do ranking
@@ -29,6 +41,10 @@ const estado = {
   buscaCtrl: null,
   mapa: null,      // mapa da tela de local (destruído ao sair dela)
   lojasMapa: null, // pinos: carregados uma vez por sessão
+  inicio: null,    // { chave, quedas, lojas } do local/raio atual
+  lista: L.carregar(),
+  lojaSel: null,   // filial aberta no detalhe da Lista
+  cameraCtrl: null,
 };
 
 const ICONE = {
@@ -38,6 +54,11 @@ const ICONE = {
   voltar: '<svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   coroa: '<svg class="i coroa" viewBox="0 0 24 24"><path d="M3 8l4 4 5-7 5 7 4-4-2 11H5L3 8z"/></svg>',
   gps: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>',
+  mais: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  menos: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+  ok: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  loja: '<svg class="i" viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>',
 };
 
 // ---------------------------------------------------------------- roteador
@@ -46,26 +67,57 @@ function irPara(hash) {
   else render();
 }
 
+const ABA_DA_ROTA = { inicio: 'inicio', loja: 'inicio', busca: 'busca', produto: 'busca', historico: 'busca', lista: 'lista', escanear: 'escanear' };
+
 function render() {
-  const [rota, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  atualizarCabecalho();
+  const [rota = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
   estado.mapa?.remover();
   estado.mapa = null;
-  if (!estado.local && rota !== 'local') return irPara('#/local');
+  estado.cameraCtrl?.abort();
+  estado.cameraCtrl = null;
+  atualizarCabecalho(rota);
   window.scrollTo(0, 0);
   switch (rota) {
     case 'local': return telaLocal();
+    case 'busca': return telaBusca();
     case 'produto': return telaRanking(decodeURIComponent(a));
     case 'historico': return telaHistorico(decodeURIComponent(a), decodeURIComponent(b));
-    default: return telaBusca();
+    case 'loja': return telaLoja(decodeURIComponent(a));
+    case 'lista': return telaLista();
+    case 'escanear': return telaEscanear();
+    default: return telaInicio();
   }
 }
 
-function atualizarCabecalho() {
+function atualizarCabecalho(rota) {
   const l = estado.local;
-  $('#loc-txt').textContent = l ? `${l.rotulo} · ${l.raio} km` : 'Escolher local';
-  $('#busca-wrap').hidden = location.hash.startsWith('#/local');
+  $('#loc-txt').textContent = l.rotulo;
+  $('#loc-raio').textContent = `${l.raio} km`;
+  $('#form-busca').hidden = !['inicio', 'busca', ''].includes(rota);
   $('#demo').hidden = !api.modoDemo;
+  const aba = ABA_DA_ROTA[rota] ?? (rota === 'local' ? null : 'inicio');
+  document.querySelectorAll('.abas a').forEach((el) => {
+    if (el.dataset.aba === aba) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
+  atualizarContador();
+}
+
+function atualizarContador() {
+  const n = L.contar(estado.lista);
+  const el = $('#cont-lista');
+  el.hidden = n === 0;
+  el.textContent = n > 99 ? '99+' : String(n);
+  $('.abas a[data-aba="lista"]').setAttribute('aria-label', n ? `Lista, ${n} ${n === 1 ? 'item' : 'itens'}` : 'Lista');
+}
+
+let toastTimer;
+function avisar(texto) {
+  const t = $('#toast');
+  t.textContent = texto;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
 }
 
 function mensagem(titulo, texto = '', classe = '') {
@@ -78,16 +130,126 @@ function erroNaTela(e, tentarDeNovo) {
   $('#denovo').onclick = tentarDeNovo;
 }
 
-// ---------------------------------------------------------------- 1. Localização
+function guardarLista(nova) {
+  estado.lista = nova;
+  L.salvar(nova);
+  atualizarContador();
+}
+
+function adicionarProdutoNaLista(p) {
+  guardarLista(L.adicionarProduto(estado.lista, { produto_id: p.produto_id ?? p.id, nome: p.nome, imagem_url: p.imagem_url ?? null }));
+  avisar(`${p.nome} na lista`);
+}
+
+const chaveLocal = () => `${estado.local.lat},${estado.local.lng},${estado.local.raio}`;
+
+// ---------------------------------------------------------------- Início
+function telaInicio() {
+  campoBusca.value = estado.q;
+  tela.innerHTML = `
+    <div class="atalhos" role="list" aria-label="Busca rápida">
+      ${CHIPS_INICIO.map((c, i) => `<button class="chip" role="listitem" data-chip="${i}">${esc(c.rotulo)}</button>`).join('')}
+    </div>
+    <section class="secao">
+      <h2 class="secao-t">Quedas reais perto de você</h2>
+      <p class="secao-sub">Preço de hoje contra a média dos últimos 30 dias na mesma loja.</p>
+      <div id="quedas"><div class="carregando">Procurando quedas…</div></div>
+    </section>
+    <section class="secao">
+      <h2 class="secao-t">Mercados perto de você</h2>
+      <p class="secao-sub">Até ${estado.local.raio} km de ${esc(estado.local.rotulo)}.</p>
+      <ul class="mercados" id="mercados"><li class="carregando">Carregando mercados…</li></ul>
+    </section>`;
+
+  $('.atalhos').onclick = (e) => {
+    const b = e.target.closest('[data-chip]');
+    if (!b) return;
+    const chip = CHIPS_INICIO[Number(b.dataset.chip)];
+    estado.resultados = [];
+    if (chip.categorias) {
+      estado.categoria = chip;
+    } else {
+      estado.categoria = null;
+      estado.q = chip.q;
+      sessionStorage.setItem('cestou.q', estado.q);
+    }
+    irPara('#/busca');
+  };
+
+  const chave = chaveLocal();
+  const dados = estado.inicio?.chave === chave
+    ? estado.inicio
+    : (estado.inicio = { chave, quedas: api.quedas(estado.local), lojas: api.lojasPerto(estado.local) });
+  // Se der erro, a próxima visita ao Início tenta de novo
+  const falhou = () => { if (estado.inicio === dados) estado.inicio = null; };
+
+  dados.quedas.then((rows) => {
+    const alvo = $('#quedas');
+    if (!alvo) return;
+    alvo.innerHTML = rows.length
+      ? `<div class="trilho">${rows.map(cartaoQueda).join('')}</div>`
+      : mensagem('Nenhuma queda por enquanto', 'Precisamos de pelo menos dois preços da mesma loja para comparar com a média. As quedas aparecem conforme o robô volta às lojas.');
+  }).catch((e) => {
+    falhou();
+    const alvo = $('#quedas');
+    if (alvo) alvo.innerHTML = mensagem('Não deu para carregar as quedas', e.message, 'erro');
+  });
+
+  dados.lojas.then((rows) => {
+    const alvo = $('#mercados');
+    if (!alvo) return;
+    alvo.innerHTML = rows.length
+      ? rows.map(linhaMercado).join('')
+      : `<li>${mensagem(`Nenhum mercado em ${estado.local.raio} km`, 'Aumente o raio para ver as lojas monitoradas mais longe.')}<div class="centro"><a class="btn" href="#/local">Mudar local ou raio</a></div></li>`;
+  }).catch((e) => {
+    falhou();
+    const alvo = $('#mercados');
+    if (alvo) alvo.innerHTML = `<li>${mensagem('Não deu para carregar os mercados', e.message, 'erro')}</li>`;
+  });
+}
+
+function cartaoQueda(q) {
+  const ref = f.precoRef(q.preco_ref, q.un_ref);
+  return `<a class="queda" href="#/produto/${encodeURIComponent(q.produto_id)}">
+    ${miniatura(q.imagem_url, 'queda-img')}
+    <span class="queda-pct num">${f.textoQueda(q.queda_pct)}</span>
+    <span class="queda-nome">${esc(q.nome)}</span>
+    ${etiqueta(q.preco, 'etq-amarela')}
+    <span class="queda-ref num">${ref ? `${ref} · ` : ''}média ${f.moeda(q.media)}</span>
+    <span class="queda-loja">${esc(q.loja)}<span class="num"> a ${esc(f.distancia(q.distancia_km))}</span></span>
+  </a>`;
+}
+
+function linhaMercado(m) {
+  const horas = m.atualizado_em ? (Date.now() - new Date(m.atualizado_em).getTime()) / 36e5 : null;
+  const situacao = m.precos > 0
+    ? `${m.precos} preço${m.precos > 1 ? 's' : ''}, ${f.idade(horas).texto.replace('visto', 'atualizado')}`
+    : 'Preços ainda não coletados';
+  return `<li class="mercado">
+    <span class="mercado-ic" aria-hidden="true">${ICONE.loja}</span>
+    <div class="mercado-info">
+      <span class="mercado-nome">${esc(m.loja)}</span>
+      <span class="mercado-meta"><b class="num">${esc(f.distancia(m.distancia_km))}</b> ${esc(situacao)}</span>
+    </div>
+    ${m.precos > 0
+      ? `<a class="btn btn-mini" href="#/loja/${encodeURIComponent(m.loja_id)}">Ver ofertas</a>`
+      : `<a class="btn btn-mini btn-rota" href="${f.urlRota(m.lat, m.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>`}
+  </li>`;
+}
+
+// ---------------------------------------------------------------- Local
 function telaLocal() {
   const atual = estado.local;
-  let escolhido = atual ? { ...atual } : null;
-  let raio = atual?.raio ?? 10;
+  let escolhido = { ...atual };
+  let raio = atual.raio ?? 10;
 
   tela.innerHTML = `
     <section class="card">
       <h1 class="titulo">Onde você está?</h1>
       <p class="sub">Mostramos os preços das filiais perto de você. Fica salvo só neste aparelho.</p>
+      <div class="prontos" id="prontos">
+        ${LOCAIS_PRONTOS.map((l, i) => `<button class="pronto" data-p="${i}">${ICONE.pin}<span><b>${esc(l.rotulo)}</b><small>${l.raio} km</small></span></button>`).join('')}
+      </div>
       <button class="btn btn-cheio" id="gps">${ICONE.gps} Usar minha localização</button>
       <div class="ou"><span>ou</span></div>
       <form id="form-cep" class="linha">
@@ -103,7 +265,7 @@ function telaLocal() {
       <p class="mapa-legenda" id="mapa-legenda" hidden>
         <span class="leg"><span class="bolinha voce"></span>você</span><span class="leg"><span class="bolinha dentro"></span>no raio</span><span class="leg"><span class="bolinha fora"></span>fora do raio</span><span class="leg dica">toque no pino para ver a loja</span>
       </p>
-      <button class="btn btn-cheio" id="confirmar" ${escolhido ? '' : 'disabled'}>Ver preços</button>
+      <button class="btn btn-cheio" id="confirmar">Ver preços</button>
     </section>`;
 
   const msg = $('#loc-msg');
@@ -123,16 +285,27 @@ function telaLocal() {
     $('#mapa').hidden = true;
   }
 
+  const marcarRaio = (r) => {
+    raio = r;
+    $('#raios').querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', Number(c.dataset.r) === r));
+    mapa?.mudarRaio(r);
+  };
   const mostrar = (l) => {
     escolhido = l;
     mapa?.marcarLocal(l, raio);
     const nota = { cidade: ' (aproximado pela cidade: prefira o GPS)', bairro: ' (aproximado pelo bairro)' }[l.precisao] ?? '';
     msg.className = 'aviso ok';
-    msg.textContent = `📍 ${l.rotulo}${nota}`;
-    $('#confirmar').disabled = false;
+    msg.textContent = `${l.rotulo}${nota}`;
   };
-  if (escolhido) mostrar(escolhido);
+  mostrar(escolhido);
 
+  $('#prontos').onclick = (e) => {
+    const b = e.target.closest('[data-p]');
+    if (!b) return;
+    const p = LOCAIS_PRONTOS[Number(b.dataset.p)];
+    marcarRaio(p.raio);
+    mostrar({ ...p });
+  };
   $('#cep').addEventListener('input', (e) => {
     const d = e.target.value.replace(/\D/g, '').slice(0, 8);
     e.target.value = d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
@@ -152,31 +325,38 @@ function telaLocal() {
   };
   $('#raios').onclick = (e) => {
     const b = e.target.closest('[data-r]');
-    if (!b) return;
-    raio = Number(b.dataset.r);
-    $('#raios').querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c === b));
-    mapa?.mudarRaio(raio);
+    if (b) marcarRaio(Number(b.dataset.r));
   };
   $('#confirmar').onclick = () => {
-    estado.local = { ...escolhido, raio };
+    const { raio: _r, ...semRaio } = escolhido;
+    estado.local = { ...semRaio, raio };
     loc.salvar(estado.local);
-    // resultados e rankings eram do local/raio anterior: a tela de busca refaz a consulta
+    // tudo o que dependia do local/raio anterior é refeito
     estado.ranking.clear();
     estado.resultados = [];
-    irPara('#/busca');
+    estado.inicio = null;
+    irPara('#/inicio');
   };
 }
 
-// ---------------------------------------------------------------- 2. Busca
+// ---------------------------------------------------------------- Buscar
 function telaBusca() {
   campoBusca.value = estado.q;
+  const cat = estado.categoria;
   tela.innerHTML = `
     <div class="barra">
-      <label class="interruptor"><input type="checkbox" id="fardos" ${estado.fardos ? 'checked' : ''}> Incluir fardos e caixas</label>
+      ${cat
+        ? `<span class="filtro">${esc(cat.rotulo)}<button class="filtro-x" id="tirar-cat" aria-label="Tirar o filtro ${esc(cat.rotulo)}">${ICONE.x}</button></span>`
+        : `<label class="interruptor"><input type="checkbox" id="fardos" ${estado.fardos ? 'checked' : ''}> Incluir fardos e caixas</label>`}
     </div>
     <div id="resultados"></div>`;
-  $('#fardos').onchange = (e) => { estado.fardos = e.target.checked; buscarAgora(); };
-  if (estado.q.trim().length >= 2) {
+  if (cat) {
+    $('#tirar-cat').onclick = () => { estado.categoria = null; estado.resultados = []; telaBusca(); };
+  } else {
+    $('#fardos').onchange = (e) => { estado.fardos = e.target.checked; buscarAgora(); };
+  }
+  $('#resultados').onclick = cliqueAdicionar;
+  if (cat || estado.q.trim().length >= 2) {
     estado.resultados.length ? desenharResultados() : buscarAgora();
   } else {
     $('#resultados').innerHTML = mensagem('O que você vai comprar?', 'Digite um produto: "arroz 5kg", "café", "tomate", "óleo".');
@@ -187,8 +367,9 @@ function telaBusca() {
 let atraso;
 campoBusca.addEventListener('input', () => {
   estado.q = campoBusca.value;
+  estado.categoria = null;
   sessionStorage.setItem('cestou.q', estado.q);
-  if (!location.hash.startsWith('#/busca') && location.hash !== '') irPara('#/busca');
+  if (!location.hash.startsWith('#/busca')) irPara('#/busca');
   $('#resultados')?.classList.add('antigo'); // resultado da busca anterior não pode ser tocado
   clearTimeout(atraso);
   atraso = setTimeout(buscarAgora, 350);
@@ -197,8 +378,9 @@ $('#form-busca').addEventListener('submit', (e) => {
   e.preventDefault();
   clearTimeout(atraso);
   campoBusca.blur();
+  estado.categoria = null;
   if (!location.hash.startsWith('#/busca')) irPara('#/busca');
-  buscarAgora();
+  else buscarAgora();
 });
 
 async function buscarAgora() {
@@ -206,8 +388,9 @@ async function buscarAgora() {
   if (!alvo) return;
   alvo.classList.remove('antigo');
   const q = estado.q.trim();
+  const cat = estado.categoria;
   estado.buscaCtrl?.abort();
-  if (q.length < 2) {
+  if (!cat && q.length < 2) {
     estado.resultados = [];
     alvo.innerHTML = mensagem('O que você vai comprar?', 'Digite pelo menos 2 letras.');
     return;
@@ -216,7 +399,9 @@ async function buscarAgora() {
   alvo.innerHTML = '<div class="carregando" aria-label="Buscando">Buscando…</div>';
   try {
     const { lat, lng, raio } = estado.local;
-    const rows = await api.buscar({ q, lat, lng, raio, fardos: estado.fardos }, ctrl.signal);
+    const rows = cat
+      ? await api.buscarCategorias({ categorias: cat.categorias, lat, lng, raio }, ctrl.signal)
+      : await api.buscar({ q, lat, lng, raio, fardos: estado.fardos }, ctrl.signal);
     if (ctrl.signal.aborted) return;
     estado.resultados = rows;
     rows.forEach((p) => estado.produtos.set(p.produto_id, p));
@@ -232,42 +417,65 @@ function desenharResultados() {
   if (!alvo) return;
   const rows = estado.resultados;
   if (!rows.length) {
-    alvo.innerHTML = mensagem(
-      `Nada encontrado para "${estado.q.trim()}"`,
-      `Em até ${estado.local.raio} km. Tente outra palavra ou aumente o raio.`,
-    ) + '<div class="centro"><a class="btn" href="#/local">Mudar local ou raio</a></div>';
+    const oque = estado.categoria ? estado.categoria.rotulo : `"${estado.q.trim()}"`;
+    alvo.innerHTML = mensagem(`Nada encontrado para ${oque}`, `Em até ${estado.local.raio} km. Tente outra palavra ou aumente o raio.`) +
+      '<div class="centro"><a class="btn" href="#/local">Mudar local ou raio</a></div>';
     return;
   }
   alvo.innerHTML = `<ul class="lista">${rows.map((p) => {
     const cont = f.conteudo(p.conteudo_qtd, p.conteudo_un);
     const ref = f.precoRef(p.menor_preco_ref, p.un_ref);
-    return `<li><a class="prod" href="#/produto/${encodeURIComponent(p.produto_id)}">
-      ${miniatura(p.imagem_url, 'prod-img')}
-      <div class="prod-info">
-        <span class="prod-nome">${esc(p.nome)}</span>
-        <span class="prod-meta">${[p.marca, cont, p.por_peso ? 'preço por kg' : ''].filter(Boolean).map(esc).join(' · ')}</span>
-        ${p.categoria ? `<span class="prod-cat">${esc(p.categoria)}</span>` : ''}
-      </div>
-      <div class="prod-preco">
-        ${p.menor_preco != null
-          ? `<span class="de">a partir de</span><span class="preco num">${f.moeda(p.menor_preco)}</span>${ref && !p.por_peso ? `<span class="ref num">${ref}</span>` : ''}`
-          : '<span class="de">só no site</span>'}
-        <span class="nlojas">${p.lojas} loja${p.lojas > 1 ? 's' : ''}</span>
-      </div></a></li>`;
+    return linhaProduto(p, {
+      meta: [p.marca, cont, p.por_peso ? 'preço por kg' : ''],
+      preco: p.menor_preco != null
+        ? `<span class="de">a partir de</span><span class="preco num">${f.moeda(p.menor_preco)}</span>${ref && !p.por_peso ? `<span class="ref num">${ref}</span>` : ''}`
+        : '<span class="de">só no site</span>',
+      rodape: `<span class="nlojas">${p.lojas} loja${p.lojas > 1 ? 's' : ''}</span>`,
+    });
   }).join('')}</ul>`;
 }
 
-// ---------------------------------------------------------------- 3. Ranking por filial
+/** Linha de produto (busca e loja): o link abre o ranking; o botão "+" põe na lista. */
+function linhaProduto(p, { meta, preco, rodape = '' }) {
+  const id = p.produto_id;
+  const naLista = estado.lista.some((it) => it.produto_id === id);
+  return `<li class="prod-linha"><a class="prod" href="#/produto/${encodeURIComponent(id)}">
+      ${miniatura(p.imagem_url, 'prod-img')}
+      <div class="prod-info">
+        <span class="prod-nome">${esc(p.nome)}</span>
+        <span class="prod-meta">${meta.filter(Boolean).map(esc).join(', ')}</span>
+        ${p.categoria ? `<span class="prod-cat">${esc(p.categoria)}</span>` : ''}
+      </div>
+      <div class="prod-preco">${preco}${rodape}</div></a>
+    <button class="add ${naLista ? 'na-lista' : ''}" data-add="${esc(id)}" aria-label="Pôr ${esc(p.nome)} na lista">${naLista ? ICONE.ok : ICONE.mais}</button>
+  </li>`;
+}
+
+function cliqueAdicionar(e) {
+  const b = e.target.closest('[data-add]');
+  if (!b) return;
+  const id = b.dataset.add;
+  const p = estado.produtos.get(id);
+  if (!p) return;
+  adicionarProdutoNaLista(p);
+  b.classList.add('na-lista');
+  b.innerHTML = ICONE.ok;
+}
+
+// ---------------------------------------------------------------- Ranking por filial
 async function telaRanking(produtoId) {
   estado.ordem = 'preco'; // todo produto abre pelo menor preço
-  tela.innerHTML = `<a class="voltar" href="#/busca">${ICONE.voltar} Resultados</a><div id="cab"></div><div id="rk"><div class="carregando">Carregando preços…</div></div>`;
+  tela.innerHTML = `<button class="voltar" id="voltar">${ICONE.voltar} Voltar</button><div id="cab"></div><div id="rk"><div class="carregando">Carregando preços…</div></div>`;
+  // Veio de dentro do app: volta para onde estava; aberto por link: vai para a busca
+  $('#voltar').onclick = () => (sessionStorage.getItem('cestou.navegou') ? history.back() : irPara('#/busca'));
   try {
     let prod = estado.produtos.get(produtoId);
     const [rows, p2] = await Promise.all([
       estado.ranking.get(produtoId) ?? api.ranking({ produtoId, ...estado.local }),
       prod ? null : api.produto(produtoId),
     ]);
-    prod = prod ?? p2;
+    prod = prod ?? (p2 ? { ...p2, produto_id: p2.id } : null);
+    if (prod) estado.produtos.set(produtoId, prod);
     estado.ranking.set(produtoId, rows);
     if (!location.hash.startsWith(`#/produto/${encodeURIComponent(produtoId)}`)) return; // usuário saiu
     const cont = prod ? f.conteudo(prod.conteudo_qtd, prod.conteudo_un) : '';
@@ -275,13 +483,15 @@ async function telaRanking(produtoId) {
         ${miniatura(prod?.imagem_url, 'cab-img')}
         <div>
           <h1>${esc(prod?.nome ?? 'Produto')}</h1>
-          <p>${[prod?.marca, cont, prod?.categoria].filter(Boolean).map(esc).join(' · ')}</p>
+          <p>${[prod?.marca, cont, prod?.categoria].filter(Boolean).map(esc).join(', ')}</p>
         </div>
       </header>
+      ${prod ? `<button class="btn btn-cheio" id="por-na-lista">${ICONE.mais} Pôr na lista</button>` : ''}
       <div class="seg" role="group" aria-label="Ordenar">
         <button data-o="preco" aria-pressed="${estado.ordem === 'preco'}">Menor preço</button>
         <button data-o="dist" aria-pressed="${estado.ordem === 'dist'}">Mais perto</button>
       </div>`;
+    if (prod) $('#por-na-lista').onclick = () => adicionarProdutoNaLista(prod);
     $('#cab .seg').onclick = (e) => {
       const b = e.target.closest('[data-o]');
       if (!b) return;
@@ -289,6 +499,8 @@ async function telaRanking(produtoId) {
       $('#cab .seg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
       desenharRanking(produtoId, rows);
     };
+    $('#rk').onclick = (e) => cliqueRelato(e, produtoId);
+    $('#rk').onsubmit = (e) => enviarRelato(e, produtoId);
     desenharRanking(produtoId, rows);
   } catch (e) {
     erroNaTela(e, () => { estado.ranking.delete(produtoId); render(); });
@@ -330,7 +542,7 @@ function cartao(produtoId, r) {
       <span class="pos">${r.mais_barato ? ICONE.coroa : ''}${r.so_site ? '–' : esc(r.posicao)}</span>
       <div class="of-loja">
         <span class="loja">${esc(r.loja)}</span>
-        <span class="meta">${esc(f.distancia(r.distancia_km))} · <span class="${idade.velho ? 'velho' : 'fresco'}">${esc(idade.texto)}</span> · ${esc(f.ROTULO_FONTE[r.fonte] ?? r.fonte)}</span>
+        <span class="meta">${esc(f.distancia(r.distancia_km))}, <span class="${idade.velho ? 'velho' : 'fresco'}">${esc(idade.texto)}</span>, ${esc(f.ROTULO_FONTE[r.fonte] ?? r.fonte)}</span>
       </div>
       <div class="of-preco">
         <span class="preco num">${f.moeda(r.preco)}</span>
@@ -343,11 +555,53 @@ function cartao(produtoId, r) {
     <div class="acoes">
       <a class="btn btn-mini" href="#/historico/${encodeURIComponent(produtoId)}/${encodeURIComponent(r.loja_id)}">${ICONE.hist} Histórico</a>
       ${r.so_site ? '' : `<a class="btn btn-mini btn-rota" href="${f.urlRota(r.lat, r.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>`}
+      ${r.so_site ? '' : `<button class="btn btn-mini" data-relato="${esc(r.loja_id)}">Preço diferente?</button>`}
     </div>
+    <form class="relato" data-loja="${esc(r.loja_id)}" hidden>
+      <label for="rel-${esc(r.loja_id)}">Quanto está na gôndola de ${esc(r.loja)}?</label>
+      <div class="linha">
+        <input id="rel-${esc(r.loja_id)}" name="preco" inputmode="decimal" placeholder="Ex.: 24,90" required autocomplete="off">
+        <button class="btn btn-cheio-auto" type="submit">Enviar</button>
+      </div>
+      <p class="aviso">A equipe confere antes de mudar o preço no app.</p>
+    </form>
   </li>`;
 }
 
-// ---------------------------------------------------------------- 4. Histórico
+function cliqueRelato(e) {
+  const b = e.target.closest('[data-relato]');
+  if (!b) return;
+  const form = b.closest('.oferta').querySelector('.relato');
+  form.hidden = !form.hidden;
+  if (!form.hidden) form.querySelector('input').focus();
+}
+
+async function enviarRelato(e, produtoId) {
+  const form = e.target.closest('.relato');
+  if (!form) return;
+  e.preventDefault();
+  const msg = form.querySelector('.aviso');
+  const preco = Number(String(form.preco.value).replace(/\./g, '').replace(',', '.'));
+  if (!(preco > 0)) {
+    msg.className = 'aviso erro';
+    msg.textContent = 'Digite o preço que está na etiqueta, ex.: 24,90.';
+    return;
+  }
+  const botao = form.querySelector('button');
+  botao.disabled = true;
+  try {
+    await api.reportarPreco({ lojaId: form.dataset.loja, produtoId, preco });
+    msg.className = 'aviso ok';
+    msg.textContent = `Relato enviado: ${f.moeda(preco)}. A equipe confere antes de mudar o preço no app.`;
+    form.preco.disabled = true;
+  } catch (err) {
+    msg.className = 'aviso erro';
+    msg.textContent = err.message;
+    botao.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------- Histórico
 async function telaHistorico(produtoId, lojaId) {
   tela.innerHTML = `<a class="voltar" href="#/produto/${encodeURIComponent(produtoId)}">${ICONE.voltar} Filiais</a><div id="hist"><div class="carregando">Carregando histórico…</div></div>`;
   try {
@@ -366,7 +620,7 @@ async function telaHistorico(produtoId, lojaId) {
     }
     const mudancas = pontos.slice(1).map((p, i) => ({ ...p, antes: Number(pontos[i].preco) })).reverse();
     alvo.innerHTML = `
-      <header class="cab-prod"><h1>${esc(prod?.nome ?? 'Produto')}</h1><p>${esc(loja?.nome ?? '')} · últimos 30 dias</p></header>
+      <header class="cab-prod"><div><h1>${esc(prod?.nome ?? 'Produto')}</h1><p>${esc(loja?.nome ?? '')}, últimos 30 dias</p></div></header>
       <section class="card">
         <div class="stats">
           <div><span>Atual</span><b class="num">${f.moeda(st.atual)}</b></div>
@@ -391,8 +645,307 @@ async function telaHistorico(produtoId, lojaId) {
   }
 }
 
+// ---------------------------------------------------------------- Loja (ofertas de uma filial)
+async function telaLoja(lojaId) {
+  tela.innerHTML = `<a class="voltar" href="#/inicio">${ICONE.voltar} Início</a><div id="cab-loja"></div>
+    <form class="busca-loja" id="form-loja" role="search">
+      <input id="q-loja" type="search" enterkeyhint="search" autocomplete="off" placeholder="Filtrar nesta loja" aria-label="Filtrar produtos nesta loja">
+    </form>
+    <div id="precos-loja"><div class="carregando">Carregando preços da loja…</div></div>`;
+  let ctrl = null;
+  const carregar = async (q) => {
+    ctrl?.abort();
+    ctrl = new AbortController();
+    const alvo = $('#precos-loja');
+    try {
+      const rows = await api.precosDaLoja({ lojaId, q: q || null }, ctrl.signal);
+      if (!$('#precos-loja')) return;
+      rows.forEach((p) => estado.produtos.set(p.produto_id, { ...p, menor_preco: p.preco }));
+      alvo.innerHTML = rows.length
+        ? `<ul class="lista">${rows.map((p) => {
+            const ref = f.precoRef(p.preco_ref, p.un_ref);
+            const idade = f.idade(p.horas_desde);
+            return linhaProduto(p, {
+              meta: [p.marca, f.conteudo(p.conteudo_qtd, p.conteudo_un), p.por_peso ? 'preço por kg' : ''],
+              preco: `<span class="preco num">${f.moeda(p.preco)}</span>${ref && !p.por_peso ? `<span class="ref num">${ref}</span>` : ''}`,
+              rodape: `<span class="nlojas ${idade.velho ? 'velho' : ''}">${esc(idade.texto)}</span>${p.so_site ? '<span class="nlojas">só no site</span>' : ''}`,
+            });
+          }).join('')}</ul>`
+        : mensagem(q ? `Nada com "${q}" nesta loja` : 'Esta loja ainda não tem preços', q ? 'Tente outra palavra.' : 'O robô coleta os preços ao longo do dia.');
+    } catch (e) {
+      if (e.name !== 'AbortError' && $('#precos-loja')) alvo.innerHTML = mensagem('Não deu para carregar a loja', e.message, 'erro');
+    }
+  };
+  $('#precos-loja').onclick = cliqueAdicionar;
+  let espera;
+  $('#q-loja').addEventListener('input', (e) => {
+    clearTimeout(espera);
+    espera = setTimeout(() => carregar(e.target.value.trim()), 350);
+  });
+  $('#form-loja').onsubmit = (e) => { e.preventDefault(); clearTimeout(espera); carregar($('#q-loja').value.trim()); };
+
+  api.loja(lojaId).then((l) => {
+    const alvo = $('#cab-loja');
+    if (!alvo || !l) return;
+    const dist = l.lat != null ? f.distancia(loc.distKm(estado.local, l)) : '';
+    alvo.innerHTML = `<header class="cab-loja">
+        <h1>${esc(l.nome)}</h1>
+        <p>${[l.endereco, dist ? `a ${dist}` : ''].filter(Boolean).map(esc).join(', ')}</p>
+        ${l.lat != null ? `<a class="btn btn-mini btn-rota" href="${f.urlRota(l.lat, l.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>` : ''}
+      </header>`;
+  }).catch(() => {});
+  carregar('');
+}
+
+// ---------------------------------------------------------------- Lista de compras
+function telaLista() {
+  tela.innerHTML = `
+    <h1 class="titulo">Lista de compras</h1>
+    <form id="form-item" class="linha">
+      <input id="novo-item" autocomplete="off" enterkeyhint="done" placeholder="Adicionar item (ex.: arroz 5kg)" aria-label="Novo item da lista">
+      <button class="btn btn-cheio-auto" type="submit">Adicionar</button>
+    </form>
+    <div class="chips rapidos" id="rapidos">
+      ${ITENS_RAPIDOS.map((t) => `<button class="chip" data-termo="${esc(t)}">${ICONE.mais}${esc(t)}</button>`).join('')}
+    </div>
+    <ul class="itens" id="itens"></ul>
+    <section id="comparativo" aria-live="polite"></section>`;
+
+  $('#form-item').onsubmit = (e) => {
+    e.preventDefault();
+    const campo = $('#novo-item');
+    const antes = estado.lista.length;
+    guardarLista(L.adicionarTermo(estado.lista, campo.value));
+    if (estado.lista.length !== antes || campo.value.trim().length >= 2) campo.value = '';
+    desenharItens();
+    compararDepois();
+  };
+  $('#rapidos').onclick = (e) => {
+    const b = e.target.closest('[data-termo]');
+    if (!b) return;
+    guardarLista(L.adicionarTermo(estado.lista, b.dataset.termo));
+    desenharItens();
+    compararDepois();
+  };
+  $('#itens').onclick = (e) => {
+    const b = e.target.closest('[data-acao]');
+    if (!b) return;
+    const chave = b.closest('[data-chave]').dataset.chave;
+    const acao = b.dataset.acao;
+    guardarLista(acao === 'remover' ? L.remover(estado.lista, chave) : L.mudarQtd(estado.lista, chave, acao === 'mais' ? 1 : -1));
+    desenharItens();
+    compararDepois();
+  };
+  desenharItens();
+  compararAgora();
+}
+
+function rotuloItem(it) {
+  return it.produto_id ? it.nome : it.termo;
+}
+
+function desenharItens() {
+  const alvo = $('#itens');
+  if (!alvo) return;
+  alvo.innerHTML = estado.lista.map((it) => `
+    <li class="item" data-chave="${esc(it.chave)}">
+      ${it.produto_id ? miniatura(it.imagem_url, 'item-img') : `<span class="item-img termo" aria-hidden="true">${esc(it.termo.slice(0, 1).toUpperCase())}</span>`}
+      <div class="item-info">
+        <span class="item-nome">${esc(rotuloItem(it))}</span>
+        <span class="item-dica">${it.produto_id ? 'este produto' : 'qualquer marca: o mais barato de cada loja'}</span>
+      </div>
+      <div class="qtd" role="group" aria-label="Quantidade de ${esc(rotuloItem(it))}">
+        <button data-acao="menos" aria-label="Menos um" ${it.qtd <= 1 ? 'disabled' : ''}>${ICONE.menos}</button>
+        <span class="num">${it.qtd}</span>
+        <button data-acao="mais" aria-label="Mais um">${ICONE.mais}</button>
+      </div>
+      <button class="item-x" data-acao="remover" aria-label="Tirar ${esc(rotuloItem(it))} da lista">${ICONE.x}</button>
+    </li>`).join('');
+}
+
+let comparaTimer;
+let comparaCtrl;
+function compararDepois() {
+  clearTimeout(comparaTimer);
+  $('#comparativo')?.classList.add('antigo');
+  comparaTimer = setTimeout(compararAgora, 450);
+}
+
+async function compararAgora() {
+  const alvo = $('#comparativo');
+  if (!alvo) return;
+  alvo.classList.remove('antigo');
+  comparaCtrl?.abort();
+  if (!estado.lista.length) {
+    alvo.innerHTML = mensagem('Sua lista está vazia', 'Adicione itens aqui ou pelo "+" na busca. O Cestou soma a lista em cada mercado do raio e mostra onde sai mais barato.');
+    return;
+  }
+  const ctrl = (comparaCtrl = new AbortController());
+  if (!alvo.innerHTML.trim()) alvo.innerHTML = '<div class="carregando">Somando a lista em cada mercado…</div>';
+  try {
+    const linhas = await api.compararCesta({ itens: L.paraConsulta(estado.lista), ...estado.local }, ctrl.signal);
+    if (ctrl.signal.aborted || !$('#comparativo')) return;
+    desenharComparativo(L.compararCesta(estado.lista, linhas));
+  } catch (e) {
+    if (e.name !== 'AbortError') alvo.innerHTML = mensagem('Não deu para comparar a lista', e.message, 'erro');
+  }
+}
+
+function desenharComparativo(r) {
+  const alvo = $('#comparativo');
+  if (!r.vencedor) {
+    alvo.innerHTML = mensagem(`Nenhum mercado em ${estado.local.raio} km tem estes itens`, 'Aumente o raio ou troque um item por um nome mais simples (ex.: "arroz" em vez de uma marca).') +
+      '<div class="centro"><a class="btn" href="#/local">Mudar local ou raio</a></div>';
+    return;
+  }
+  if (!r.lojas.some((l) => l.loja_id === estado.lojaSel)) estado.lojaSel = r.vencedor.loja_id;
+  const v = r.vencedor;
+  const nomesFaltando = (l) => l.faltando.map((i) => rotuloItem(estado.lista[i]));
+  let economia;
+  if (r.economia > 0) economia = `<p class="ganho-eco">Economia de <b class="num">${f.moeda(r.economia)}</b> em relação ao ${esc(r.segundo.loja)} (${f.moeda(r.segundo.total)}).</p>`;
+  else if (r.economia === 0) economia = `<p class="ganho-eco">Empata com o ${esc(r.segundo.loja)}; este fica mais perto.</p>`;
+  else if (r.segundo) economia = '<p class="ganho-eco">Os outros mercados não têm os mesmos itens, então o total não é comparável. Veja o detalhe de cada um abaixo.</p>';
+  else economia = '<p class="ganho-eco">Só este mercado do raio tem itens da sua lista.</p>';
+
+  alvo.innerHTML = `
+    <div class="ganhador">
+      <p class="ganho-rot">${r.completo ? 'Mais barato para a sua lista' : 'Mais barato com o que tem'}</p>
+      <h2 class="ganho-loja">${esc(v.loja)}</h2>
+      <div class="ganho-linha">
+        ${etiqueta(v.total, 'etq-amarela etq-grande')}
+        <span class="ganho-dist">${esc(f.distancia(v.distancia_km))}<br><a href="${f.urlRota(v.lat, v.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a></span>
+      </div>
+      ${economia}
+      ${v.faltando.length ? `<p class="ganho-falta">Falta aqui: ${nomesFaltando(v).map(esc).join(', ')}. Nenhum mercado do raio tem a lista inteira.</p>` : ''}
+    </div>
+    <h2 class="secao-t">Todos os mercados</h2>
+    <ul class="placar" id="placar">
+      ${r.lojas.map((l, n) => `
+        <li><button class="placar-l" data-loja="${esc(l.loja_id)}" aria-pressed="${l.loja_id === estado.lojaSel}">
+          <span class="placar-pos num">${n + 1}</span>
+          <span class="placar-info"><span class="placar-nome">${esc(l.loja)}</span>
+            <span class="placar-meta">${esc(f.distancia(l.distancia_km))}${l.faltando.length ? `, faltam ${l.faltando.length} de ${estado.lista.length}` : ', lista completa'}</span></span>
+          <span class="placar-total num">${f.moeda(l.total)}</span>
+        </button></li>`).join('')}
+    </ul>
+    <div id="detalhe"></div>`;
+  $('#placar').onclick = (e) => {
+    const b = e.target.closest('[data-loja]');
+    if (!b) return;
+    estado.lojaSel = b.dataset.loja;
+    $('#placar').querySelectorAll('[data-loja]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    desenharDetalhe(r);
+  };
+  desenharDetalhe(r);
+}
+
+function desenharDetalhe(r) {
+  const l = r.lojas.find((x) => x.loja_id === estado.lojaSel) ?? r.vencedor;
+  $('#detalhe').innerHTML = `
+    <section class="card detalhe">
+      <h3 class="titulo2">Item a item em ${esc(l.loja)}</h3>
+      <ul class="conta">
+        ${estado.lista.map((it, i) => {
+          const linha = l.itens[i];
+          if (!linha) return `<li class="falta"><span class="conta-item">${esc(rotuloItem(it))}</span><span class="conta-aviso">sem preço nesta loja</span></li>`;
+          const antigo = l.antigos.includes(i);
+          return `<li>
+            <span class="conta-item">${esc(rotuloItem(it))}${it.produto_id ? '' : `<small>${esc(linha.produto)}</small>`}</span>
+            <span class="conta-calc num">${Number(linha.qtd)} × ${f.moeda(linha.preco)}</span>
+            <b class="conta-sub num">${f.moeda(linha.subtotal)}</b>
+            ${antigo ? `<span class="conta-aviso">${esc(f.idade(linha.horas_desde).texto)}: pode ter mudado</span>` : ''}
+          </li>`;
+        }).join('')}
+      </ul>
+      <p class="conta-total"><span>Total${l.faltando.length ? ` (sem ${l.faltando.length} ${l.faltando.length === 1 ? 'item' : 'itens'})` : ''}</span><b class="num">${f.moeda(l.total)}</b></p>
+      <p class="rodape">Preço de cada item: o mais recente que temos de cada loja, até 15 dias. Confira na gôndola.</p>
+    </section>`;
+}
+
+// ---------------------------------------------------------------- Escanear NFC-e
+function telaEscanear() {
+  tela.innerHTML = `
+    <section class="card">
+      <h1 class="titulo">Escanear nota fiscal</h1>
+      <p class="sub">Aponte a câmera para o QR Code do cupom (NFC-e do DF ou de Goiás). Os preços que você pagou ajudam quem compra depois.</p>
+      <button class="btn btn-cheio" id="abrir-camera" hidden>${ICONE.gps} Ler QR Code</button>
+      <div class="camera" id="camera" hidden>
+        <video id="video" playsinline muted></video>
+        <span class="mira" aria-hidden="true"></span>
+        <button class="btn" id="fechar-camera">Fechar câmera</button>
+      </div>
+      <p class="aviso" id="qr-msg" role="status"></p>
+      <form id="form-nfce" class="nfce">
+        <label for="url-nfce" class="titulo2">Ou cole o endereço da nota</label>
+        <p class="sub" id="dica-colar">Na câmera do celular, toque no link do QR Code e copie o endereço da página da SEFAZ.</p>
+        <div class="linha">
+          <input id="url-nfce" type="url" inputmode="url" autocomplete="off" placeholder="https://www.fazenda.df.gov.br/nfce/qrcode?p=…" required>
+          <button class="btn btn-cheio-auto" type="submit">Enviar nota</button>
+        </div>
+      </form>
+    </section>
+    <section class="card">
+      <h2 class="titulo2">Preço diferente na gôndola?</h2>
+      <p class="sub">Busque o produto, escolha a loja e toque em "Preço diferente?". A equipe confere antes de mudar o preço no app.</p>
+      <a class="btn" href="#/busca">Buscar produto</a>
+    </section>`;
+
+  const msg = $('#qr-msg');
+  const enviar = async (url) => {
+    msg.className = 'aviso';
+    msg.textContent = 'Enviando a nota…';
+    try {
+      const r = await api.enviarNfce(url);
+      msg.className = 'aviso ok';
+      msg.textContent = r.nova
+        ? `Nota recebida${r.loja ? ` (${r.loja})` : ''}. Os preços entram no app depois que a nota for lida e conferida.`
+        : 'Esta nota já tinha sido enviada. Obrigado!';
+      $('#url-nfce').value = '';
+    } catch (e) {
+      msg.className = 'aviso erro';
+      msg.textContent = e.message;
+    }
+  };
+  $('#form-nfce').onsubmit = (e) => { e.preventDefault(); enviar($('#url-nfce').value.trim()); };
+
+  qrSuportado().then((ok) => {
+    if (!$('#abrir-camera')) return;
+    if (!ok) {
+      msg.textContent = 'Este navegador não lê QR Code dentro do app. Use o campo abaixo.';
+      return;
+    }
+    $('#abrir-camera').hidden = false;
+    $('#abrir-camera').onclick = async () => {
+      estado.cameraCtrl?.abort();
+      const ctrl = (estado.cameraCtrl = new AbortController());
+      $('#camera').hidden = false;
+      $('#abrir-camera').hidden = true;
+      msg.className = 'aviso';
+      msg.textContent = 'Procurando o QR Code…';
+      const fechar = () => { $('#camera').hidden = true; $('#abrir-camera').hidden = false; };
+      $('#fechar-camera').onclick = () => ctrl.abort();
+      try {
+        const texto = await lerQr($('#video'), ctrl.signal);
+        fechar();
+        await enviar(texto);
+      } catch (e) {
+        if (!$('#camera')) return;
+        fechar();
+        if (e.name === 'AbortError') { msg.textContent = ''; return; }
+        msg.className = 'aviso erro';
+        msg.textContent = e.name === 'NotAllowedError'
+          ? 'Sem permissão para a câmera. Libere nas configurações ou cole o endereço da nota.'
+          : 'Não deu para usar a câmera. Cole o endereço da nota abaixo.';
+      }
+    };
+  });
+}
+
 // ---------------------------------------------------------------- início
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { sessionStorage.setItem('cestou.navegou', '1'); render(); });
+window.addEventListener('storage', (e) => { // lista mudou em outra aba
+  if (e.key === L.CHAVE) { estado.lista = L.carregar(); atualizarContador(); }
+});
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -70,3 +70,17 @@ test('urlImagem: só https; o resto vira null', () => {
   assert.equal(f.urlImagem(null), null);
   assert.equal(f.urlImagem('nao é url'), null);
 });
+
+test('etiqueta de gôndola: reais e centavos separados', () => {
+  assert.deepEqual(f.etiqueta(21.99), { reais: '21', centavos: '99' });
+  assert.deepEqual(f.etiqueta(1234.5), { reais: '1.234', centavos: '50' });
+  assert.deepEqual(f.etiqueta(0.999), { reais: '1', centavos: '00' });
+  assert.equal(f.etiqueta(null), null);
+});
+
+test('queda: "−7,1%"', () => {
+  assert.equal(f.textoQueda(7.1), '−7,1%');
+  assert.equal(f.textoQueda(12), '−12%');
+  assert.equal(f.textoQueda(null), '');
+  assert.equal(f.textoQueda(0), '');
+});
