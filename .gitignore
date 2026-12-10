@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------
+# Cestou: o que NÃO vai para o GitHub
+# ---------------------------------------------------------------
+
+# Segredos (a DATABASE_URL do robô tem a senha do banco)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependências e saídas de build
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Temporários, logs e lixo do sistema
+*.log
+npm-debug.log*
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+.cache/
+tmp/
+temp/
+
+# Editor e configurações locais do Claude Code
+.vscode/
+.idea/
+.claude/
+
+# Pacotes compactados (cópias antigas do projeto; o conteúdo já está nas pastas)
+*.zip
+*.rar
+*.7z
+
+# Respostas reais capturadas dos sites (dados de terceiros, só para teste local).
+# Os mapas de campos (*.mapa.json) entram.
+cestou-robo/cestou-robo/exemplos/*.json
+!cestou-robo/cestou-robo/exemplos/*.mapa.json
+cestou-robo/cestou-robo/exemplos/*.txt
+
+# Explícito: o config do app ENTRA no repositório. Ele só tem a URL do projeto e a chave
+# "anon", que é pública por desenho (vai no navegador; quem protege os dados é o RLS).
+# NUNCA coloque a chave service_role nesse arquivo.
+!cestou-app/js/config.js
+
+# Documentos internos (não vão para o repositório público)
+Cestou-contexto.pdf
+poc-nfce-df.pdf

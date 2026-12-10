@@ -1,0 +1,63 @@
+-- =====================================================================
+-- Exemplo de cadastro. Troque os PREENCHER pelos valores que vocês
+-- descobrirem na aba Network (veja README, seção "Loja/região certa").
+-- =====================================================================
+
+-- Redes: cadastradas no 006 (rode o 006 antes deste arquivo).
+
+-- Lojas físicas: ficam em 006_lojas_piloto.sql (fonte única do cadastro).
+-- O id_externo_loja abaixo precisa ser o mesmo das filiais do 006.
+
+-- Configuração de coleta -------------------------------------------------
+-- Uma linha por filial (id_externo_loja igual ao do 006). Copiem o bloco para cada filial.
+
+-- Atacadão (adaptador 'faststore'): id_externo_loja = seller da filial.
+-- Ritmo: o Atacadão devolve 429 com poucas chamadas seguidas -> 4 s entre requisições.
+-- Custo: 1 busca por termo + 1 consulta de preço por produto novo
+-- (146 termos x 5 produtos ~ 700 chamadas ~ 50 min por filial; produtos repetidos são pulados).
+-- Sellers: atacadaobr295 (polo Sul/Oeste: Ceilândia, Taguatinga, Águas Lindas), atacadaobr61 (polo Norte),
+-- atacadaobr343 (validado no 1º teste; só é coletado quando houver loja com esse id no 006).
+-- Rodem um seller por vez (o coletor já faz isso): dois em paralelo dobram o risco de 429.
+insert into coleta_config (rede_id, id_externo_loja, config)
+select r.id, s.seller, '{
+  "baseUrl": "https://www.atacadao.com.br",
+  "salesChannel": "1",
+  "intervaloMs": 4000,
+  "maxProdutosPorTermo": 5,
+  "maxPaginasCesta": 1,
+  "usarCesta": true,
+  "limiteVariacao": 0.5,
+  "consultas": []
+}'::jsonb
+  from redes r cross join (values ('atacadaobr295'), ('atacadaobr61'), ('atacadaobr343')) s(seller)
+ where r.slug = 'atacadao'
+on conflict (rede_id, id_externo_loja) do update set config = excluded.config;
+
+-- Super Adega (Ibecom v5, adaptador 'json'): a API EXIGE o header X-IB-Store-Id (= id_externo_loja).
+-- "consultas" = IDs de departamento (o que vem depois de /departments/ na URL).
+-- 67e4246870f36a70e0746d56 = ID único do e-commerce Ibecom no DF (CD/matriz): vale para todas as fachadas do 006.
+-- ATENÇÃO: o Cloudflare da Ibecom bloqueia o cliente HTTP do robô (403), ver README.
+insert into coleta_config (rede_id, id_externo_loja, config)
+select id, '67e4246870f36a70e0746d56', '{
+  "baseUrl": "https://api.ibecom.com.br",
+  "urlBusca": "https://api.ibecom.com.br/api_ecommerce/v5/recommendations/departments/{consulta}?N={tamanho}",
+  "headers": { "X-IB-Store-Id": "{loja}" },
+  "tamanhoPagina": 20,
+  "maxPaginas": 1,
+  "intervaloMs": 3000,
+  "consultas": ["6824c4a687820670c37dc721"],
+  "mapa": {
+    "lista": "data",
+    "id": "id",
+    "nome": "name",
+    "preco": "min_price_valid",
+    "precoLista": "price_config.price",
+    "marca": "brand",
+    "limite": "stock.max_purchase_quantity",
+    "disponivel": "stock.has_available_stock",
+    "promoAte": "price_config.price_discount.end_date",
+    "soSite": "price_config.price_discount.exclusive_for_ecommerce",
+    "url": "slug"
+  }
+}'::jsonb from redes where slug = 'super-adega'
+on conflict (rede_id, id_externo_loja) do update set config = excluded.config;

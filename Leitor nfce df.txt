@@ -1,0 +1,49 @@
+/* Leitor da NFC-e completa da SEFAZ-DF (página DecVisualizador/NfceCompleta).
+   Roda dentro da página aberta no celular da pessoa (navegador embutido do app).
+   Lê só o que o Cestou usa. A aba "Destinatário" (CPF) e a "Cobrança" (forma de pagamento)
+   NUNCA são lidas. */
+(() => {
+  const clean = s => (s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  const num = s => { s = clean(s); if (!s) return null; s = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s; const n = parseFloat(s); return isFinite(n) ? n : null; };
+  /* pares rótulo/valor: <div class="col"><div class="sub-titulo">Rótulo</div><div class="campo-xml">valor</div></div> */
+  const fields = root => { const m = {}; if (!root) return m;
+    root.querySelectorAll('.col').forEach(c => { const l = c.querySelector(':scope > .sub-titulo'), v = c.querySelector(':scope > .campo-xml');
+      if (l && v) { const k = clean(l.textContent); if (!(k in m)) m[k] = clean(v.textContent); } });
+    return m; };
+
+  const nfe = fields(document.getElementById('abaNFe'));
+  const emit = fields(document.getElementById('abaEmitente'));
+  const tot = fields(document.getElementById('abaTotais'));
+  /* a chave está no endereço da página (44 dígitos); se não, no texto "Chave de acesso" */
+  const chave = (location.pathname.match(/\d{44}/) || [])[0] || clean((document.body.textContent.match(/Chave de acesso([\d\s.\/-]{44,90})/) || [])[1]).replace(/\D/g, '').slice(0, 44);
+
+  const itens = [...document.querySelectorAll('#abaProdutosServicos .item-accordion')].map((box, i) => {
+    const f = fields(box);
+    const ean = f['Código EAN Comercial'];
+    const un = (f['Unidade Comercial'] || '').toUpperCase();
+    return {
+      n: i + 1,
+      descricao: f['Descrição'],
+      ean: /^\d{8,14}$/.test(ean || '') ? ean : null,           /* "SEM GTIN" vira null */
+      codigo_loja: f['Código do produto'] || null,
+      ncm: f['Código NCM'] || null,
+      unidade: un,                                                 /* UN, KG, ... */
+      por_peso: un === 'KG',
+      quantidade: num(f['Quantidade Comercial'] || f['Quantidade']),
+      preco_unitario: num(f['Valor Unitário de Comercialização']),
+      valor_total: num(f['Valor(R$)']),
+      desconto: num(f['Valor do Desconto']) || 0
+    };
+  });
+
+  return {
+    chave,
+    uf: chave.slice(0, 2),
+    cnpj_filial: (emit['CNPJ'] || '').replace(/\D/g, '') || chave.slice(6, 20),
+    loja: emit['Nome Fantasia'] || emit['Nome / Razão Social'] || null,
+    municipio: emit['Município'] || null,
+    emissao: nfe['Data de Emissão'] || null,
+    total_nota: num(tot[Object.keys(tot).find(k => /^Valor Total da N/i.test(k))] || tot['Valor Total dos Produtos']),
+    itens
+  };
+})()

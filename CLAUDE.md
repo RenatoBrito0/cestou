@@ -1,0 +1,25 @@
+# Cestou
+
+## Regra fixa de idioma
+
+- Responda **sempre em português do Brasil (pt-BR)**: respostas, explicações, comentários de código, mensagens de commit, textos de interface e documentação.
+- Nomes de variáveis e funções seguem o padrão já usado no código (em português, ex.: `coletarPagina`, `cestou_ranking`).
+
+## Estrutura
+
+- `cestou-robo/cestou-robo/`: robô de coleta (Node/TypeScript) e SQL do Supabase (`sql/001` a `006`; ordem de execução: 001, 003, 004, 005, 006, 002).
+- `cestou-app/`: Web App (PWA) de Busca + Ranking por filial + Histórico. Estático, sem build. Fala com o Supabase pelas RPCs `cestou_buscar`, `cestou_ranking` e `cestou_historico` e lê as tabelas públicas `produtos` e `lojas` (pinos do mapa). Mapa: Leaflet + OpenStreetMap via CDN.
+- `cestou.html` / `Cestou v2.html`: protótipo navegável com dados fictícios (referência visual).
+- `Cestou-contexto.md`: regras de produto e identidade visual.
+
+## Regras de ranking aprovadas
+
+1. Preço exclusivo de e-commerce (`so_site`) vai para o fim, sem selo "Mais barato" e sem diferença em R$.
+2. Promoção vencida (`promo_ate` no passado) sai do ranking até a próxima coleta.
+3. Preço manual, de nota fiscal ou de relato dos últimos 3 dias vence o preço do site.
+4. O ranking ordena pelo preço normal (unitário). O preço de atacado aparece só no card.
+
+## Escopo do MVP (aprovado)
+
+Abrir → CEP ou GPS → raio (5/10/20/30 km) → buscar produto → ranking por filial (preço, R$/kg ou R$/L, +R$ em relação ao 1º, distância, "visto há Xh", botão Rota) + histórico.
+Fora do MVP por enquanto: login, lista por foto, painel do lojista, alertas. A leitura da NFC-e entra depois que o ranking estiver no ar.

@@ -1,0 +1,30 @@
+{
+  "name": "cestou-robo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "coletar": "tsx src/index.ts --agora",
+    "testar-mapa": "tsx src/testar-mapa.ts",
+    "testar-fonte": "tsx src/testar-fonte.ts",
+    "diff-curl": "tsx src/diff-curl.ts",
+    "sugerir": "tsx src/sugerir.ts",
+    "testar": "tsx --test src/*.test.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "node-cron": "^3.0.3",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/node-cron": "^3.0.11",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

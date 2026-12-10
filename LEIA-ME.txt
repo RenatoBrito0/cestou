@@ -1,0 +1,22 @@
+Pacote do projeto Cestou (30/11/2026)
+
+1. Cestou-contexto.pdf / Cestou-contexto.md
+   Contexto completo: conceito, regras, visual, região piloto, fontes de dados,
+   stack cogitada, referências, decisões em aberto e próximos passos.
+
+2. cestou.html
+   Protótipo navegável. Dê dois cliques para abrir no navegador (PC ou celular).
+   Não precisa de instalação. Todos os preços e lojas são fictícios.
+   Com internet, a busca de CEP e de endereço consulta o ViaCEP de verdade;
+   sem internet, a região é estimada pelo prefixo do CEP. O mapa do raio é do
+   OpenStreetMap e já vem embutido no arquivo. O GPS e as contas são simulados.
+   Fluxo: entrar (conta, Google, Facebook ou sem login) > escolher a localização
+   (GPS, CEP/endereço ou até 3 endereços salvos) > raio no mapa > preços.
+   Menu de baixo: Buscar, Lista, Escanear nota (balão amarelo, leitura simulada
+   da NFC-e que atualiza os preços da filial), Alertas e Perfil.
+   No computador ele aparece dentro de uma moldura de celular, com o simulador
+   de eventos ao lado. No celular ocupa a tela inteira.
+   Dica: o botão do frasco no topo abre um simulador de eventos.
+
+3. cestou-logo.svg
+   Logo escolhido (saco de papel, versão R1 polida), já aplicado no protótipo.

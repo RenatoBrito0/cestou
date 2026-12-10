@@ -1,0 +1,6 @@
+node_modules
+dist
+.env
+exemplos/*.json
+!exemplos/*.mapa.json
+exemplos/*.txt

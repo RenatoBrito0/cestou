@@ -1,0 +1,178 @@
+# Cestou · Robô diário de preços
+
+Coleta os preços dos sites das redes todo dia às 06:00 (horário de Brasília), grava no Supabase e mantém o histórico sozinho.
+
+```
+sql/001_schema.sql        tabelas, triggers de histórico, função de upsert, RLS
+sql/002_seed_exemplo.sql  cadastro de exemplo (Atacadão VTEX + Super Adega), com PREENCHER
+sql/003_cesta_quarentena_reportes.sql  cesta + preço por kg/l, quarentena, comparar lista, NFC-e/reportes
+sql/004_seed_cesta.sql    146 itens iniciais da cesta (DIEESE + essenciais + hortifrúti)
+src/diff-curl.ts          compara 2 "Copy as cURL" e mostra o seletor de loja
+src/sugerir.ts            sugere produtos para cada item da cesta e mostra a cobertura
+src/index.ts              agendador (node-cron 06:00) ou execução única (--agora)
+src/coletor.ts            loop: lojas -> consultas -> páginas de 20, lote de 200 no banco, resumo
+src/http.ts               pausa entre requisições, retry com backoff, para a rede em 401/403
+src/normalizar.ts         GTIN (14 dígitos, dígito verificador), código CST- para hortifrúti
+src/fontes/vtex.ts        Atacadão/Carrefour (busca pública VTEX + região pelo CEP da loja)
+src/fontes/jsonConfiguravel.ts  qualquer outro site: um "mapa" diz onde está cada campo
+src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e sem banco
+```
+
+## Instalar e rodar
+
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais) e `002_seed_exemplo.sql` (config de coleta). Troque os PREENCHER antes.
+2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
+3. `npm install`
+4. Teste uma vez: `npm run coletar`
+5. Deixe agendado: `npm run dev` (ou `npm run build && npm start` em produção).
+
+O node-cron precisa de um processo sempre ligado (Railway, Render, Fly, VPS). Se preferir não manter servidor, rode `npm run coletar` por um agendador externo, por exemplo um workflow do GitHub Actions com `cron: '0 9 * * *'` (09:00 UTC = 06:00 em Brasília).
+
+## Como o upsert funciona
+
+O robô manda lotes para `cestou_registrar_coleta(rede, lojas[], itens)`. Para cada item:
+
+1. **Acha o produto:** primeiro pelo ID fixo da rede (`produtos_rede`), depois pelo GTIN, depois pelo código interno (`CST-ABACAXI-PEROLA`). Se não achar, cria o produto. Um produto criado sem GTIN fica com `revisar = true`.
+2. **Grava o preço** em cada loja daquela região. Quando o preço muda, os triggers fazem três coisas:
+   - copiam o valor antigo para `preco_anterior`;
+   - inserem uma linha em `historico_precos`;
+   - se o preço caiu, disparam `pg_notify('queda_preco', …)`.
+
+   A view `v_quedas_24h` alimenta os alertas do sino.
+3. **Separa as fontes:** o preço do site fica com `fonte='site'`, separado da NFC-e (`nfce`) e do painel do lojista (`lojista`). Assim uma fonte não sobrescreve a outra nem cria quedas falsas.
+
+Produto que sumiu do site não é apagado. O `coletado_em` para de avançar, e o app mostra a idade do preço.
+
+**Importante:** o leitor de NFC-e precisa usar a mesma `normalizarGtin` (14 dígitos). Sem isso, o café do site e o café da nota viram dois produtos.
+
+## Mapear os JSON reais
+
+Salve a resposta da aba Network (botão direito → Copy response) em `exemplos/`:
+
+```
+npx tsx src/testar-mapa.ts vtex exemplos/atacadao.json
+npx tsx src/testar-mapa.ts json exemplos/super-adega.json exemplos/super-adega.mapa.json
+```
+
+Para a Super Adega, basta ajustar os caminhos em `super-adega.mapa.json`, por exemplo `"preco": "data.items[0].price"`, até a tabela sair certa. Depois copie o mapa para `coleta_config.config.mapa`.
+
+## Loja/região certa (Super Adega e outras)
+
+O site precisa saber de qual loja é o preço. Para descobrir onde essa informação viaja:
+
+1. **Comparar duas requisições.** No DevTools, marque *Preserve log* e limpe os cookies do site. Escolha o CEP de uma loja A e faça uma busca. Na requisição dos produtos, use botão direito → **Copy as cURL (bash)**. Troque para o CEP de uma loja B, repita a busca e copie de novo. Salve os dois em `exemplos/` e rode `npm run diff-curl -- exemplos/a.curl.txt exemplos/b.curl.txt`. O que mudar é o seletor de loja (cookies em base64/JSON, como o `vtex_segment`, são abertos automaticamente). Pode ser:
+   - um parâmetro (`storeId`, `branch`, `sc`, `regionId`, `seller`);
+   - um header (`x-store-id`, `x-region`);
+   - um cookie.
+2. **Achar a chamada do CEP.** É a requisição disparada quando você digita o CEP. A resposta dela costuma listar as lojas e os IDs, e esses IDs são o `id_externo_loja`.
+3. **Usar o CEP da própria loja.** Use o CEP do endereço da filial, não o do usuário. O endereço da própria loja sempre é atendido. Se o site tiver "Retirar na loja", escolher a unidade por ali também fixa a loja.
+4. **Colocar na config:**
+   - valor fixo: em `params`, `headers` ou `cookies`;
+   - cookie de sessão que expira: em `preparo`, a mesma chamada do CEP. O robô refaz essa chamada a cada execução e reaproveita os cookies.
+   - Na VTEX (Atacadão) isso já é automático: basta `cepLoja`, e o robô chama `/api/checkout/pub/regions` para obter o `regionId`.
+5. **Validar.** Colete duas lojas e compare. Se os preços forem sempre idênticos, o site tem um preço único online e não preço por filial. Nesse caso, cadastre como `tipo='online'` e mostre no app como "preço do site".
+
+Quando o site responde "não entregamos nesse CEP" e mesmo assim devolve produtos, normalmente o preço vem de uma loja padrão ou do centro de distribuição. Não use esse preço como se fosse de uma filial de Ceilândia antes de conferir com a gôndola ou com uma NFC-e.
+
+### Seletor de loja que é token ou ID devolvido pelo site
+
+Quando o `diff-curl` mostra um token (`authorization`, `x-session`) ou um ID que a chamada do CEP devolve, use `preparo` em passos com `extrair`. Cada valor extraído vira `{variavel}`, que pode ser usada em URLs, headers e corpo. `{loja}` (o `id_externo_loja`) e `{cep}` (o `cepLoja`) já existem. Exemplo genérico (os caminhos reais saem do JSON de vocês):
+
+```json
+"preparo": [
+  { "url": "https://SITE/api/auth/anonimo", "metodo": "POST", "corpo": "{}",
+    "headers": { "Content-Type": "application/json" },
+    "extrair": { "token": "data.token" } },
+  { "url": "https://SITE/api/lojas?cep={cep}",
+    "headers": { "Authorization": "Bearer {token}" },
+    "extrair": { "lojaId": "data[0].id" } }
+],
+"headers": { "Authorization": "Bearer {token}", "x-store-id": "{lojaId}" },
+"urlBusca": "https://SITE/api/busca?q={consulta}&page={pagina}&size={tamanho}"
+```
+
+Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por exemplo `{"query":"...","variables":{"q":"{consulta}","from":{offset},"size":{tamanho}}}`. Número sem aspas continua número.
+
+## API do app (005): Busca, Ranking e Histórico
+
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`. O app usa só a chave anon e 3 RPCs:
+
+```ts
+const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
+const { data: filiais }  = await supabase.rpc('cestou_ranking',  { p_produto: id, p_lat, p_lng, p_raio_km: 10 });
+const { data: pontos }   = await supabase.rpc('cestou_historico',{ p_produto: id, p_loja: lojaId, p_dias: 30 });
+```
+
+Campos de cada linha do ranking:
+
+| Campo | Para que serve |
+|---|---|
+| `posicao`, `mais_barato` | Posição e selo verde |
+| `diff_reais`, `diff_pct` | "+R$ 0,50 (+2,0%)" |
+| `preco` | Preço normal (unitário) |
+| `preco_ref`, `un_ref` | R$/kg, R$/L ou R$/un |
+| `preco_atacado`, `qtd_min_atacado` | "R$ 6,99 lev. 6+" |
+| `limite_maximo_unidades` | "Limite: 12 un." |
+| `promo_ate` | Fim da promoção |
+| `so_site` | Preço "só no site", sem selo e no fim da lista |
+| `distancia_km`, `lat`, `lng` | Distância e botão Rota |
+| `visto_em`, `horas_desde` | "Visto há Xh" |
+
+Regras: promoção vencida sai do ranking; fardo/pack só aparece com `p_incluir_fardos`; nota, preço manual ou relato dos últimos 3 dias vence o preço do site. Filial sem `lat`/`lng` não aparece.
+
+**Preço manual** (Supercei, Primor, São Jorge): inserir uma linha em `precos_manuais` (Table Editor ou importando CSV). O trigger acha ou cria o produto (pelo EAN, ou pelo nome no caso do hortifrúti) e grava com `fonte='manual'`. Exemplos em `006_lojas_piloto.sql`.
+
+## Cesta, preço normalizado e comparação
+
+- `cesta_itens` guarda o item genérico que o usuário põe na lista ("Arroz tipo 1 5 kg"), com quantidade de referência e `termo_busca`.
+- `cesta_equivalencias` liga cada item aos produtos reais que valem como ele (status `pendente`, `aprovado` ou `rejeitado`).
+- O robô extrai o conteúdo da embalagem do nome (`5kg`, `12x350ml`, `c/30`). Com isso, a view `v_cesta_loja` converte tudo para a referência: Tio João 1 kg a R$ 6,49 vira R$ 32,45 por 5 kg.
+- O app chama `cestou_comparar_lista(itens jsonb)` via `supabase.rpc`. A função devolve, por loja, o total, os itens encontrados e os faltando. Lojas com a lista completa vêm primeiro.
+- Prioridade entre fontes: nota, usuário ou lojista dos últimos 3 dias vence o site (o preço online costuma diferir da gôndola). Fora disso, vale o mais recente.
+
+Fluxo: coleta, depois `npm run sugerir`, depois aprovar no Table Editor. A aprovação é feita uma vez por produto: na coleta seguinte o produto já está ligado pelo `id_externo_produto`.
+
+## Quarentena
+
+Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai para `precos_suspeitos`. O preço só é aceito se a coleta seguinte trouxer um valor no mesmo patamar (±10%). Isso pega preço por 100 g lido como por kg, kit lido como unidade e promoção relâmpago que já acabou. Olhem a tabela de vez em quando: suspeito que se repete todo dia indica mapa de campos errado.
+
+## NFC-e e reportes dos usuários
+
+- `cestou_registrar_nfce(json)`: recebe a saída do "Leitor NFC-e DF" (chamada via `supabase.rpc` com o usuário logado). Casa a loja pelo CNPJ da filial e o produto pelo GTIN. O preço gravado é `(valor_total - desconto) / quantidade`. Reenviar a mesma nota não duplica nada, e nota com mais de 30 dias é recusada.
+- Etiqueta (OCR) e divergência: o app grava direto em `reportes_preco`, com RLS (cada usuário só insere e lê os próprios).
+- `cestou_processar_reportes()`: roda no fim de cada coleta. A NFC-e entra direto (é documento fiscal). Etiqueta e divergência precisam de 2 usuários diferentes com o mesmo preço em 48 h.
+- Item de nota sem GTIN (hortifrúti) fica pendente com a `descricao`, para casar à mão.
+
+## Atacadão e Super Adega (mapeados com requisições reais em 09/12/2026)
+
+### Atacadão: adaptador `faststore` ([src/fontes/atacadao.ts](src/fontes/atacadao.ts))
+
+- **Loja** = `seller`, que vai no `id_externo_loja`. O robô monta o `channel` sozinho: `{"salesChannel":"1","seller":"<seller>","regionId":base64("SW#<seller>")}`.
+- **Sellers do DF** (09/12/2026): `atacadaobr295` = polo Sul/Oeste (Ceilândia, Samambaia, Taguatinga, Águas Lindas); `atacadaobr61` = polo Norte (Asa Norte); `atacadaobr343` = validado, filial física não identificada. Várias fachadas com o mesmo seller = 1 coleta, preço gravado em todas.
+- **Preço da filial**: só a `BrowserProductQuery` (GraphQL) traz o preço da filial. A busca pública legada devolve o seller `1` com preço **R$ 0**: não usar para preço.
+- **Coleta em 2 etapas**: a busca legada (`ft=<termo>&O=OrderByTopSaleDESC`) dá 20 candidatos. Um filtro mantém os que combinam com o termo: o nome começa pela 1ª palavra, tem a medida (5kg) e as palavras distintivas (carioca). Depois vem 1 consulta GraphQL por produto, até achar N com preço na filial (o mais vendido no Brasil nem sempre é vendido na filial).
+- **Atacado**: `offers.offers[]` traz uma oferta com `minQuantity: 1` (unitário) e outra com `minQuantity > 1` (atacado). `precoExclusivoEcom` vira `so_site`.
+- **EAN**: o `gtin` do GraphQL é código interno (ex.: `54352907`, dígito verificador inválido). Ordem usada pelo robô: `items[].ean` da busca legada → `EAN: 5601216120152` dentro da `description` (HTML) → `gtin` interno.
+- **Ritmo**: com cerca de 10 chamadas em poucos minutos, o Atacadão respondeu **429**. Use 4 s entre chamadas e uma filial por vez. O `http.ts` respeita o `Retry-After`.
+- **Headers**: nenhum especial (testado sem `Origin`/`Referer`).
+
+### Super Adega: Ibecom v5 (adaptador `json` + mapa)
+
+- A API **exige o header `X-IB-Store-Id`** (sem ele: `422 missing header X-IB-Store-Id`). É o seletor de filial, vai no `id_externo_loja` e entra como `"headers": {"X-IB-Store-Id": "{loja}"}`. `Origin`/`Referer` não foram pedidos.
+- `67e4246870f36a70e0746d56` = ID único do e-commerce Ibecom no DF (CD/matriz; não muda por filial/CEP). Todas as fachadas do `sql/006` usam esse ID e recebem o mesmo preço.
+- Mapa em [exemplos/super-adega.mapa.json](exemplos/super-adega.mapa.json): validado com resposta real em 09/12/2026, 20 de 20 itens lidos (`npx tsx src/testar-mapa.ts json exemplos/super-adega.json exemplos/super-adega.mapa.json`).
+- **Sem EAN**: a Ibecom não devolve `ean`/`gtin`, nem no detalhe. Os produtos entram com código `CST-...` (nome normalizado + medida). O vínculo com o EAN virá pela NFC-e da Super Adega.
+- **BLOQUEIO (09/12/2026)**: o Cloudflare da `api.ibecom.com.br` devolve **403 "Sorry, you have been blocked"** para o cliente HTTP do Node (`fetch`/undici), mesmo com headers idênticos aos que funcionam via `curl`. Ou seja, o bloqueio é pela assinatura do cliente, não pelo header. O robô **não** tenta contornar isso (não imita navegador). Caminhos legítimos: pedir à Super Adega/Ibecom liberação do robô (ou um feed de preços), ou tratar a Super Adega como rede manual/NFC-e até lá.
+
+### Testar uma filial sem banco
+
+```
+npm run testar-fonte -- atacadao atacadaobr343 "arroz tipo 1 5kg" "feijao carioca 1kg"
+DEBUG_FONTE=1 npm run testar-fonte -- atacadao atacadaobr343 "cafe po 500g"   # mostra candidatos e descartes
+npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
+```
+
+## Cuidados
+
+- Leiam os Termos de Uso e o `robots.txt` de cada site antes de ligar a coleta, e prefiram pedir autorização à rede.
+- Mantenham o ritmo baixo: 2,5 a 3 s entre requisições, uma vez por dia. O robô se identifica no User-Agent e para a rede inteira em 401/403. Não contornem captcha, Cloudflare ou login.

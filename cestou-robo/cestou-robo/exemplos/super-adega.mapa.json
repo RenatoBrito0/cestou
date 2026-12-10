@@ -1,0 +1,13 @@
+{
+  "lista": "data",
+  "id": "id",
+  "nome": "name",
+  "preco": "min_price_valid",
+  "precoLista": "price_config.price",
+  "marca": "brand",
+  "limite": "stock.max_purchase_quantity",
+  "disponivel": "stock.has_available_stock",
+  "promoAte": "price_config.price_discount.end_date",
+  "soSite": "price_config.price_discount.exclusive_for_ecommerce",
+  "url": "slug"
+}

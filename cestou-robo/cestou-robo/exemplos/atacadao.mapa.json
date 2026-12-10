@@ -1,0 +1,16 @@
+{
+  "_comentario": "Atacadão não usa mapa de caminhos: tem adaptador próprio (src/fontes/atacadao.ts, plataforma 'faststore'), porque o atacado vem como 2 ofertas em offers.offers[]. Campos usados da BrowserProductQuery:",
+  "id": "data.product.sku",
+  "nome": "data.product.name",
+  "gtin": "data.product.gtin",
+  "marca": "data.product.brand.name",
+  "preco": "data.product.offers.offers[minQuantity<=1].price (menor)",
+  "precoLista": "data.product.offers.offers[minQuantity<=1].listPrice",
+  "precoAtacado": "data.product.offers.offers[minQuantity>1].price (menor, se < unitário)",
+  "qtdMinAtacado": "data.product.offers.offers[minQuantity>1].minQuantity",
+  "soSite": "data.product.offers.precoExclusivoEcom",
+  "disponivel": "data.product.offers.offers[].availability = available",
+  "porPeso": "data.product.measurementUnit = kg (preço / unitMultiplier = R$/kg)",
+  "categoria": "data.product.breadcrumbList.itemListElement[penúltimo].name",
+  "seletorDeLoja": "locator channel = {salesChannel:'1', seller:<id_externo_loja>, regionId: base64('SW#'+seller)}"
+}

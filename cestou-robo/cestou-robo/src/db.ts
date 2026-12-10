@@ -1,0 +1,114 @@
+import pg from 'pg';
+import type { Alvo, ConfigColeta, LinhaPreco, Resumo } from './tipos.js';
+
+// DATABASE_URL = conexão direta do Supabase (Project Settings > Database).
+// Use a conexão de sessão (porta 5432): o advisory lock precisa da mesma sessão.
+export const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 4,
+  // Supabase exige SSL. Para validar o certificado, baixe a CA do painel
+  // e troque por { ca: fs.readFileSync('prod-ca-2021.crt', 'utf8') }.
+  ssl: process.env.PG_SEM_SSL === '1' ? undefined : { rejectUnauthorized: false },
+});
+
+const TRAVA = 726_001; // número fixo do advisory lock do robô
+
+/** Impede duas coletas ao mesmo tempo (ex.: duas instâncias do robô no ar). */
+export async function tentarTrava(): Promise<pg.PoolClient | null> {
+  const cli = await pool.connect();
+  const { rows } = await cli.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [TRAVA]);
+  if (rows[0]?.ok) return cli;
+  cli.release();
+  return null;
+}
+
+export async function liberarTrava(cli: pg.PoolClient): Promise<void> {
+  try {
+    await cli.query('select pg_advisory_unlock($1)', [TRAVA]);
+  } finally {
+    cli.release();
+  }
+}
+
+export async function carregarAlvos(): Promise<Alvo[]> {
+  const { rows } = await pool.query<{
+    config_id: string;
+    rede_id: string;
+    slug: string;
+    plataforma: string;
+    id_externo_loja: string;
+    config: ConfigColeta;
+    loja_ids: string[];
+    nomes: string;
+  }>(`
+    select c.id as config_id, c.rede_id, r.slug, r.plataforma, c.id_externo_loja, c.config,
+           array_agg(l.id) as loja_ids, string_agg(l.nome, ', ' order by l.nome) as nomes
+      from coleta_config c
+      join redes r on r.id = c.rede_id
+      join lojas l on l.rede_id = c.rede_id and l.id_externo_loja = c.id_externo_loja and l.ativa
+     where c.ativa
+     group by c.id, r.slug, r.plataforma
+     order by r.slug`);
+  return rows.map((r) => ({
+    configId: r.config_id,
+    redeId: r.rede_id,
+    redeSlug: r.slug,
+    plataforma: r.plataforma,
+    idExternoLoja: r.id_externo_loja,
+    lojaIds: r.loja_ids,
+    nomeLojas: r.nomes,
+    config: r.config,
+  }));
+}
+
+export interface ResultadoLote {
+  novos: number;
+  alterados: number;
+  iguais: number;
+  suspeitos: number;
+}
+
+export async function registrar(
+  redeId: string,
+  lojaIds: string[],
+  linhas: LinhaPreco[],
+  limiteVariacao = 0.5,
+): Promise<ResultadoLote> {
+  const { rows } = await pool.query<ResultadoLote>(
+    'select * from cestou_registrar_coleta($1, $2::uuid[], $3::jsonb, $4::numeric)',
+    [redeId, lojaIds, JSON.stringify(linhas), limiteVariacao],
+  );
+  return rows[0] ?? { novos: 0, alterados: 0, iguais: 0, suspeitos: 0 };
+}
+
+/** Termos de busca da lista essencial (cesta_itens), do mais importante para o menos. */
+export async function carregarTermosCesta(): Promise<string[]> {
+  const { rows } = await pool.query<{ termo_busca: string }>(
+    `select termo_busca from cesta_itens where ativo
+      group by termo_busca order by min(prioridade), termo_busca`,
+  );
+  return rows.map((r) => r.termo_busca);
+}
+
+/** Aceita reportes confirmados (NFC-e, ou 2 usuários com o mesmo preço) e grava como preço. */
+export async function processarReportes(): Promise<number> {
+  const { rows } = await pool.query<{ n: number }>('select cestou_processar_reportes() as n');
+  return rows[0]?.n ?? 0;
+}
+
+export async function abrirColeta(alvo: Alvo): Promise<number> {
+  const { rows } = await pool.query<{ id: number }>(
+    'insert into coletas (rede_id, id_externo_loja) values ($1, $2) returning id',
+    [alvo.redeId, alvo.idExternoLoja],
+  );
+  return rows[0].id;
+}
+
+export async function fecharColeta(id: number, r: Resumo): Promise<void> {
+  await pool.query(
+    `update coletas set terminada_em = now(), paginas = $2, itens = $3, novos = $4,
+            alterados = $5, iguais = $6, erros = $7, status = $8, mensagem = $9, suspeitos = $10
+      where id = $1`,
+    [id, r.paginas, r.itens, r.novos, r.alterados, r.iguais, r.erros, r.status, r.mensagem ?? null, r.suspeitos],
+  );
+}
