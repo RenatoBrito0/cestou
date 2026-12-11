@@ -7,8 +7,7 @@
 --   cnpj           : está no cupom fiscal da própria filial (14 dígitos, só números)
 --   lat / lng      : Google Maps > clique direito na loja > clicar nas coordenadas (copia "-15.8xx, -48.1xx")
 --   id_externo     : Atacadão = seller da filial (ex.: 'atacadaobr343', está no "channel" das chamadas /api/graphql);
---                    Super Adega = valor do header X-IB-Store-Id das chamadas a api.ibecom.com.br;
---                    redes manuais = qualquer código único (ex.: 'cei-01')
+--                    redes sem coleta pelo site (Super Adega, regionais) = qualquer código único (ex.: 'cei-01')
 --
 -- Linha com lat = 0 NÃO é gravada (filial sem coordenada não aparece no ranking).
 -- Pode rodar de novo quantas vezes quiser: insere o que falta e atualiza o resto pelo nome.
@@ -17,7 +16,7 @@
 
 insert into redes (slug, nome, plataforma, site) values
   ('atacadao',    'Atacadão',    'faststore', 'https://www.atacadao.com.br'),
-  ('super-adega', 'Super Adega', 'json',      'https://www.superadega.com.br'),
+  ('super-adega', 'Super Adega', 'manual',    'https://www.atacadistasuperadega.com.br'),
   ('supercei',    'Supercei',    'manual', null),
   ('primor',      'Primor',      'manual', null),
   ('sao-jorge',   'São Jorge',   'manual', null)
@@ -55,13 +54,15 @@ with v(slug, id_externo, nome, endereco, cidade, uf, cep, cnpj, lat, lng) as (va
   ('atacadao', 'loja320',       'Atacadão Recanto das Emas',      'St. Hospitalar, Lote 54 (ao lado do Corpo de Bombeiros)', 'Recanto das Emas', 'DF', '72600500', 'PREENCHER', -15.9015, -48.0776),
       -- storeId 320, sem e-commerce: id_externo "loja320" (não é seller, nenhuma coleta_config usa)
 
-  -- Super Adega: o e-commerce Ibecom sai de um único CD/matriz para o DF (o X-IB-Store-Id não muda por filial/CEP),
-  -- então todas as fachadas usam '67e4246870f36a70e0746d56' e recebem o mesmo preço do site.
-  ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Ceilândia',           'PREENCHER', 'Ceilândia',             'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-  ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Taguatinga Norte',    'PREENCHER', 'Taguatinga',            'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-      -- Ceilândia e Taguatinga Norte/Sul: NÃO aparecem no OpenStreetMap (só Arniqueira, SIA e Guará). Preencham se existirem.
-  ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Taguatinga Sul',      'PREENCHER', 'Taguatinga',            'DF', 'PREENCHER', 'PREENCHER', 0, 0),
-  ('super-adega', '67e4246870f36a70e0746d56', 'Super Adega Águas Claras',        'Estrada Parque Contorno, Arniqueira', 'Águas Claras', 'DF', 'PREENCHER', 'PREENCHER', -15.87417, -48.03061),
+  -- Super Adega (Atacadista Super Adega): sem coleta pelo site (o Cloudflare da Ibecom recusa robôs, ver README).
+  -- Preços chegam pela NFC-e e pelos relatos de gôndola. Unidades do OpenStreetMap, confirmadas pelo Renato (10/12/2026);
+  -- CEP pela coordenada (Nominatim), exceto o do SIA (corrigido à mão). O CNPJ de cada uma vem da primeira nota lida.
+  ('super-adega', 'sa-taguatinga-norte', 'Super Adega Taguatinga Norte', 'Via Centro-Norte, Setor de Indústria', 'Taguatinga', 'DF', '72155505', 'PREENCHER', -15.83401, -48.07347),
+  ('super-adega', 'sa-aguas-claras',     'Super Adega Águas Claras',     'Estrada Parque Núcleo Bandeirante (EPNB), Arniqueira', 'Águas Claras', 'DF', '71977360', 'PREENCHER', -15.87425, -48.03052),
+  ('super-adega', 'sa-sia',              'Super Adega SIA',              'SIA Trecho 12, Lote 5', 'Brasília', 'DF', '71200110', 'PREENCHER', -15.79356, -47.94765),
+  ('super-adega', 'sa-guara',            'Super Adega Guará II',         'Rua 21, Guará II', 'Guará', 'DF', '71070515', 'PREENCHER', -15.84796, -47.97579),
+  ('super-adega', 'sa-lago-sul',         'Super Adega Lago Sul',         'Estrada Parque Contorno (DF-001)', 'Lago Sul', 'DF', '71680349', 'PREENCHER', -15.85088, -47.81780),
+  ('super-adega', 'sa-jardim-botanico',  'Super Adega Jardim Botânico',  'Avenida Bela Vista', 'Jardim Botânico', 'DF', '71681730', 'PREENCHER', -15.88934, -47.79749),
 
   -- Regionais (preço manual / NFC-e)
   ('supercei',    'cei-01',    'Supercei Ceilândia Sul',          'EQNP 26/30, P Sul', 'Ceilândia', 'DF', 'PREENCHER', 'PREENCHER', -15.84584, -48.12194),

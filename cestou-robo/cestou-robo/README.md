@@ -4,7 +4,7 @@ Coleta os preços dos sites das redes todo dia às 06:00 (horário de Brasília)
 
 ```
 sql/001_schema.sql        tabelas, triggers de histórico, função de upsert, RLS
-sql/002_seed_exemplo.sql  config de coleta (Atacadão por seller + Super Adega)
+sql/002_seed_exemplo.sql  config de coleta (Atacadão por seller)
 sql/003_cesta_quarentena_reportes.sql  cesta + preço por kg/l, quarentena, comparar lista, NFC-e/reportes
 sql/004_seed_cesta.sql    146 itens iniciais da cesta (DIEESE + essenciais + hortifrúti)
 src/diff-curl.ts          compara 2 "Copy as cURL" e mostra o seletor de loja
@@ -189,6 +189,7 @@ Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai pa
 - Mapa em [exemplos/super-adega.mapa.json](exemplos/super-adega.mapa.json): validado com resposta real em 09/12/2026, 20 de 20 itens lidos (`npx tsx src/testar-mapa.ts json exemplos/super-adega.json exemplos/super-adega.mapa.json`).
 - **Sem EAN**: a Ibecom não devolve `ean`/`gtin`, nem no detalhe. Os produtos entram com código `CST-...` (nome normalizado + medida). O vínculo com o EAN virá pela NFC-e da Super Adega.
 - **BLOQUEIO (09/12/2026)**: o Cloudflare da `api.ibecom.com.br` devolve **403 "Sorry, you have been blocked"** para o cliente HTTP do Node (`fetch`/undici), mesmo com headers idênticos aos que funcionam via `curl`. Ou seja, o bloqueio é pela assinatura do cliente, não pelo header. O robô **não** tenta contornar isso (não imita navegador). Caminhos legítimos: pedir à Super Adega/Ibecom liberação do robô (ou um feed de preços), ou tratar a Super Adega como rede manual/NFC-e até lá.
+- **Hoje (10/12/2026)**: a Super Adega é rede manual. As 6 unidades do DF (Taguatinga Norte, Águas Claras, SIA, Guará II, Lago Sul e Jardim Botânico, do OpenStreetMap) estão no `006` sem config de coleta; os preços chegam pela NFC-e e pelos relatos de gôndola. O adaptador `json` e o mapa acima ficam prontos para o dia em que a Ibecom liberar o robô.
 
 ### Testar uma filial sem banco
 
