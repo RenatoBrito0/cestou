@@ -5,3 +5,4 @@ exemplos/*.json
 !exemplos/*.mapa.json
 !exemplos/atacadao-vitrine.json
 exemplos/*.txt
+!exemplos/nfce-df.nota.json

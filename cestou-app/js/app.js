@@ -7,6 +7,7 @@ import { svgHistorico } from './grafico.js';
 import * as L from './lista.js';
 import * as loc from './local.js';
 import { criarMapa } from './mapa.js';
+import * as nfce from './nfce.js';
 import { lerQr, qrSuportado } from './qr.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -45,6 +46,7 @@ const estado = {
   lista: L.carregar(),
   lojaSel: null,   // filial aberta no detalhe da Lista
   cameraCtrl: null,
+  compartilhado: null, // texto vindo do "Compartilhar" (só em memória)
 };
 
 const ICONE = {
@@ -863,25 +865,27 @@ function desenharDetalhe(r) {
 }
 
 // ---------------------------------------------------------------- Escanear NFC-e
+// Caminho 1: QR Code -> nota aberta na SEFAZ (a pessoa passa pela verificação) -> página detalhada
+// compartilhada com o Cestou (link com token) -> Edge Function ler-nfce. Caminho 2: texto da nota colado.
+// O link e o texto ficam só na memória desta tela: não vão para URL, histórico nem armazenamento.
 function telaEscanear() {
   tela.innerHTML = `
-    <section class="card">
+    <section class="card" id="nfce-card">
       <h1 class="titulo">Escanear nota fiscal</h1>
-      <p class="sub">Aponte a câmera para o QR Code do cupom (NFC-e do DF ou de Goiás). Os preços que você pagou ajudam quem compra depois.</p>
+      <p class="sub">Leia o QR Code do cupom (NFC-e do DF). Os preços que você pagou ajudam quem compra depois.</p>
       <button class="btn btn-cheio" id="abrir-camera" hidden>${ICONE.gps} Ler QR Code</button>
       <div class="camera" id="camera" hidden>
         <video id="video" playsinline muted></video>
         <span class="mira" aria-hidden="true"></span>
         <button class="btn" id="fechar-camera">Fechar câmera</button>
       </div>
+      <div id="nfce-passo"></div>
       <p class="aviso" id="qr-msg" role="status"></p>
       <form id="form-nfce" class="nfce">
-        <label for="url-nfce" class="titulo2">Ou cole o endereço da nota</label>
-        <p class="sub" id="dica-colar">Na câmera do celular, toque no link do QR Code e copie o endereço da página da SEFAZ.</p>
-        <div class="linha">
-          <input id="url-nfce" type="url" inputmode="url" autocomplete="off" placeholder="https://www.fazenda.df.gov.br/nfce/qrcode?p=…" required>
-          <button class="btn btn-cheio-auto" type="submit">Enviar nota</button>
-        </div>
+        <label for="txt-nfce" class="titulo2">Ou cole a nota</label>
+        <p class="sub">O link da nota detalhada da SEFAZ, o texto da nota ou o endereço do QR Code.</p>
+        <textarea id="txt-nfce" rows="3" autocomplete="off" spellcheck="false" placeholder="https://ww1.receita.fazenda.df.gov.br/…"></textarea>
+        <button class="btn btn-cheio" type="submit">Ler nota</button>
       </form>
     </section>
     <section class="card">
@@ -891,61 +895,124 @@ function telaEscanear() {
     </section>`;
 
   const msg = $('#qr-msg');
-  const enviar = async (url) => {
-    msg.className = 'aviso';
-    msg.textContent = 'Enviando a nota…';
+  const aviso = (texto, tipo = '') => { msg.className = `aviso ${tipo}`.trim(); msg.textContent = texto; };
+
+  const passoSefaz = (c) => {
+    $('#nfce-passo').innerHTML = `
+      <div class="nfce-passo">
+        <h2 class="titulo2">Abra a nota na SEFAZ</h2>
+        <ol>
+          <li>Toque em "Abrir nota na SEFAZ" e confirme que não é robô.</li>
+          <li>Na nota, toque em "Visualizar NFC-e Detalhada".</li>
+          <li>Toque em Compartilhar e escolha o Cestou. Se ele não aparecer (iPhone ou app não instalado), copie o endereço da página e cole aqui embaixo.</li>
+        </ol>
+        <a class="btn btn-cheio" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Abrir nota na SEFAZ</a>
+      </div>`;
+    aviso('');
+  };
+
+  const mostrarResumo = (r) => {
+    const s = nfce.resumoLeitura(r);
+    $('#nfce-card').innerHTML = `
+      <div class="nfce-resumo">
+        <span class="nfce-ok" aria-hidden="true">${ICONE.ok}</span>
+        <h1 class="titulo">${esc(s.titulo)}</h1>
+        ${r.loja ? `<p class="nfce-loja">${ICONE.loja} ${esc(r.loja)}</p>` : ''}
+        <p class="sub">${esc(s.texto)}</p>
+        ${r.loja_id ? `<a class="btn btn-cheio" href="#/loja/${encodeURIComponent(r.loja_id)}">Ver preços desta loja</a>` : ''}
+        <button class="btn" id="outra-nota">Ler outra nota</button>
+      </div>`;
+    $('#outra-nota').onclick = () => render();
+  };
+
+  const ler = async (pedido) => {
+    $('#nfce-passo').innerHTML = '';
+    aviso('Lendo a nota…');
+    $('#form-nfce button').disabled = true;
     try {
-      const r = await api.enviarNfce(url);
-      msg.className = 'aviso ok';
-      msg.textContent = r.nova
-        ? `Nota recebida${r.loja ? ` (${r.loja})` : ''}. Os preços entram no app depois que a nota for lida e conferida.`
-        : 'Esta nota já tinha sido enviada. Obrigado!';
-      $('#url-nfce').value = '';
+      const r = await api.lerNfce(pedido);
+      if ($('#nfce-card')) mostrarResumo(r);
     } catch (e) {
-      msg.className = 'aviso erro';
-      msg.textContent = e.message;
+      if (!$('#qr-msg')) return;
+      aviso(e.message, 'erro');
+      $('#form-nfce button').disabled = false;
     }
   };
-  $('#form-nfce').onsubmit = (e) => { e.preventDefault(); enviar($('#url-nfce').value.trim()); };
+
+  const processar = (entrada) => {
+    const c = nfce.classificarEntrada(entrada);
+    if (c.tipo === 'vazio') return aviso('Cole o link ou o texto da nota.', 'erro');
+    if (c.tipo === 'detalhada') return ler({ link: c.link });
+    if (c.tipo === 'texto') return ler({ texto: c.texto });
+    if (c.uf === 'GO') {
+      return aviso('Notas de Goiás ainda não são lidas pelo QR Code. Por enquanto, copie o texto da nota no site da SEFAZ-GO e cole aqui.', 'erro');
+    }
+    if (c.tipo === 'chave' && c.invalida) return aviso('Algum número dessa chave está errado. Confira os 44 dígitos ou leia o QR Code.', 'erro');
+    if (c.tipo === 'chave' && !c.url) return aviso('Só com essa chave não dá para abrir a nota. Leia o QR Code impresso no cupom.', 'erro');
+    passoSefaz(c);
+  };
+
+  $('#form-nfce').onsubmit = (e) => {
+    e.preventDefault();
+    const t = $('#txt-nfce');
+    const entrada = t.value;
+    t.value = '';
+    processar(entrada);
+  };
+
+  // Veio do "Compartilhar" do Android (Web Share Target): lê na hora
+  if (estado.compartilhado) {
+    const entrada = estado.compartilhado;
+    estado.compartilhado = null;
+    processar(entrada);
+  }
 
   qrSuportado().then((ok) => {
     if (!$('#abrir-camera')) return;
-    if (!ok) {
-      msg.textContent = 'Este navegador não lê QR Code dentro do app. Use o campo abaixo.';
-      return;
-    }
+    if (!ok) return;
     $('#abrir-camera').hidden = false;
     $('#abrir-camera').onclick = async () => {
       estado.cameraCtrl?.abort();
       const ctrl = (estado.cameraCtrl = new AbortController());
       $('#camera').hidden = false;
       $('#abrir-camera').hidden = true;
-      msg.className = 'aviso';
-      msg.textContent = 'Procurando o QR Code…';
+      $('#nfce-passo').innerHTML = '';
+      aviso('Procurando o QR Code…');
       const fechar = () => { $('#camera').hidden = true; $('#abrir-camera').hidden = false; };
       $('#fechar-camera').onclick = () => ctrl.abort();
       try {
         const texto = await lerQr($('#video'), ctrl.signal);
         fechar();
-        await enviar(texto);
+        processar(texto);
       } catch (e) {
         if (!$('#camera')) return;
         fechar();
-        if (e.name === 'AbortError') { msg.textContent = ''; return; }
-        msg.className = 'aviso erro';
-        msg.textContent = e.name === 'NotAllowedError'
-          ? 'Sem permissão para a câmera. Libere nas configurações ou cole o endereço da nota.'
-          : 'Não deu para usar a câmera. Cole o endereço da nota abaixo.';
+        if (e.name === 'AbortError') return aviso('');
+        aviso(e.name === 'NotAllowedError'
+          ? 'Sem permissão para a câmera. Libere nas configurações ou cole a nota abaixo.'
+          : 'Não deu para usar a câmera. Cole a nota abaixo.', 'erro');
       }
     };
   });
 }
 
+/** Web Share Target: o service worker devolve o "Compartilhar" em #/compartilhado?title=…&text=…&url=… */
+function receberCompartilhado() {
+  const m = location.hash.match(/^#\/compartilhado\?([\s\S]*)$/);
+  if (!m) return;
+  // Tira o conteúdo (pode ter link com token) da barra de endereço e do histórico antes de qualquer coisa
+  history.replaceState(null, '', `${location.pathname}#/escanear`);
+  const p = new URLSearchParams(m[1]);
+  const t = nfce.juntarCompartilhado({ title: p.get('title') ?? '', text: p.get('text') ?? '', url: p.get('url') ?? '' });
+  if (t) estado.compartilhado = t;
+}
+
 // ---------------------------------------------------------------- início
-window.addEventListener('hashchange', () => { sessionStorage.setItem('cestou.navegou', '1'); render(); });
+window.addEventListener('hashchange', () => { sessionStorage.setItem('cestou.navegou', '1'); receberCompartilhado(); render(); });
 window.addEventListener('storage', (e) => { // lista mudou em outra aba
   if (e.key === L.CHAVE) { estado.lista = L.carregar(); atualizarContador(); }
 });
+receberCompartilhado();
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -1,10 +1,10 @@
 // Service worker: guarda só a "casca" do app (abre rápido e sem internet).
 // Preços NUNCA vêm do cache: API, CEP, Leaflet (CDN) e os quadros do mapa vão sempre à rede.
-const VERSAO = 'cestou-v7';
+const VERSAO = 'cestou-v8';
 const CASCA = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/api.js', './js/atalhos.js', './js/config.js', './js/format.js', './js/grafico.js', './js/lista.js',
-  './js/local.js', './js/mapa.js', './js/qr.js',
+  './js/local.js', './js/mapa.js', './js/nfce.js', './js/qr.js',
   './icons/cestou.svg', './icons/icon-192.png',
 ];
 
@@ -22,7 +22,17 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/rest/')) return;
+  // "Compartilhar" do Android (share_target do manifest, POST): o conteúdo (pode ter link com token da SEFAZ)
+  // volta para o app no fragmento #, que não vai a servidor, log nem cache.
+  if (e.request.method === 'POST' && url.origin === location.origin && url.pathname.endsWith('/compartilhar')) {
+    e.respondWith(e.request.formData().then((d) => {
+      const q = new URLSearchParams();
+      for (const k of ['title', 'text', 'url']) if (typeof d.get(k) === 'string' && d.get(k)) q.set(k, d.get(k));
+      return Response.redirect(new URL(`./#/compartilhado?${q}`, self.registration.scope).href, 303);
+    }));
+    return;
+  }
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/rest/') || url.pathname.includes('/functions/')) return;
   // Rede primeiro (pega versão nova), cache se estiver sem internet
   e.respondWith(
     fetch(e.request)

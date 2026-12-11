@@ -118,7 +118,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início, Lista e Escanear) e `011` (categoria = departamento). O app usa só a chave anon; as 3 RPCs principais:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento) e `012` (leitura da NFC-e). O app usa só a chave anon; as 3 RPCs principais:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
@@ -161,7 +161,10 @@ Uma variação acima de `limiteVariacao` (padrão 50%) não entra direto: vai pa
 
 ## NFC-e e reportes dos usuários
 
-- `cestou_registrar_nfce(json)`: recebe a saída do "Leitor NFC-e DF" (chamada via `supabase.rpc` com o usuário logado). Casa a loja pelo CNPJ da filial e o produto pelo GTIN. O preço gravado é `(valor_total - desconto) / quantidade`. Reenviar a mesma nota não duplica nada, e nota com mais de 30 dias é recusada.
+- **Leitor** (`src/nfce.ts`, sem DOM, reaproveitável no app nativo): `lerNfceDetalhadaDF(html)` lê a página detalhada da SEFAZ-DF e `lerTextoNfce(texto)` lê a nota copiada. Ele pega o emitente, a data e os itens (EAN em 14 dígitos pela mesma `normalizarGtin`, KG = por peso, linhas repetidas somadas). Destinatário (CPF/nome) e Cobrança (pagamento) nunca são lidos. Exemplo real reduzido: `exemplos/nfce-df-completa.html` → `exemplos/nfce-df.nota.json`.
+- **Acesso à SEFAZ-DF**: o QR Code leva a uma verificação Cloudflare Turnstile. O Cestou **não** resolve CAPTCHA no servidor: a pessoa passa pela verificação no celular, toca em "Visualizar NFC-e Detalhada" e compartilha o link (`NfceCompleta/<chave>?token=…`). Só esse link funciona fora do navegador dela, e por pouco tempo.
+- **Edge Function `ler-nfce`** (`supabase/functions/ler-nfce`, núcleo em `ler.ts`): recebe `{ link }` ou `{ texto }`, busca a página uma vez (sem seguir redirecionamento), extrai os itens e descarta o HTML. Não grava nem registra em log o link, o HTML ou o texto. Publicar: `npx supabase functions deploy ler-nfce --remote=<ref> --use-api` (na raiz do pacote).
+- `cestou_registrar_nfce(nota, verificada, dispositivo)` (`012`, só `service_role`): casa a loja pelo CNPJ (senão pela rede + CEP/cidade, e grava o CNPJ) e o produto pelo GTIN, pelo código da loja ou pelo nome parecido. Nota **verificada** (link da SEFAZ) grava preço `fonte='nfce'` com a data da emissão, se for mais nova que o preço atual, e cria loja (sem coordenada) e produto (`revisar=true`, departamento pelo NCM) quando faltam. **Texto colado** não muda preço: vira `reportes_preco` com origem `nfce_texto`, para conferência. Reenviar a mesma nota não duplica nada; nota com mais de 30 dias é recusada; até 30 notas por dia por aparelho.
 - Etiqueta (OCR) e divergência: o app grava direto em `reportes_preco`, com RLS (cada usuário só insere e lê os próprios).
 - `cestou_processar_reportes()`: roda no fim de cada coleta. A NFC-e entra direto (é documento fiscal). Etiqueta e divergência precisam de 2 usuários diferentes com o mesmo preço em 48 h.
 - Item de nota sem GTIN (hortifrúti) fica pendente com a `descricao`, para casar à mão.

@@ -33,7 +33,6 @@ grant execute on function cestou_comparar_lista(jsonb, uuid[], int)             
 
 -- Relato de preço por usuário logado (fora do MVP, mas a policy já existe no 003)
 grant insert, select on reportes_preco to authenticated;
-grant execute on function cestou_registrar_nfce(jsonb) to authenticated;
 
 -- service_role: acesso total (o robô usa DATABASE_URL como postgres, mas o painel e
 -- scripts com a chave service_role passam pela API)

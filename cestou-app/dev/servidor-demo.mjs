@@ -1,34 +1,23 @@
 // Servidor de demonstração: serve o app e responde as mesmas RPCs do Supabase
 // (/rest/v1/rpc/cestou_*) com um Postgres embutido (PGlite) rodando os SQL
-// reais do robô (001, 003, 004, 005, 007-011) + dados FICTÍCIOS.
+// reais do robô (001, 003, 004, 005, 007-012) + dados FICTÍCIOS. Também responde a Edge Function ler-nfce.
 //   npm run demo   ->  http://localhost:5173
 // Não use em produção: é só para ver as telas sem ter o Supabase pronto.
-import { PGlite } from '@electric-sql/pglite';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ErroRegistro, processar } from '../../supabase/functions/ler-nfce/ler.ts';
+import { criarBanco } from './banco.mjs';
 
 const RAIZ = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const SQL = resolve(RAIZ, '../cestou-robo/cestou-robo/sql');
 const PORTA = Number(process.env.PORTA ?? 5173);
 
-const db = new PGlite({ extensions: { pg_trgm, pgcrypto } });
-// Papéis do Supabase: os GRANTs do 007/010 precisam deles
-await db.exec('create role anon nologin; create role authenticated nologin; create role service_role nologin;');
-for (const f of ['001_schema.sql', '003_cesta_quarentena_reportes.sql', '004_seed_cesta.sql', '005_busca_ranking.sql']) {
-  await db.exec(await readFile(join(SQL, f), 'utf8'));
-}
-await semear();
-for (const f of ['007_permissoes.sql', '008_imagem_produto.sql', '009_so_atacado.sql', '010_app_telas.sql', '011_departamentos.sql']) {
-  await db.exec(await readFile(join(SQL, f), 'utf8'));
-}
+const db = await criarBanco({ semear });
 console.log('[demo] banco pronto (dados fictícios)');
 
 // ------------------------------------------------------------------ dados fictícios
-async function semear() {
+async function semear(db) {
   const q = (s, p) => db.query(s, p).then((r) => r.rows);
   const redes = {};
   for (const [slug, nome, plat] of [
@@ -140,7 +129,7 @@ async function semear() {
 
 // ------------------------------------------------------------------ PostgREST mínimo
 const RPCS = new Set(['cestou_buscar', 'cestou_ranking', 'cestou_historico', 'cestou_buscar_departamento', 'cestou_lojas_perto',
-  'cestou_quedas', 'cestou_loja_precos', 'cestou_comparar_cesta', 'cestou_enviar_nfce', 'cestou_reportar_preco']);
+  'cestou_quedas', 'cestou_loja_precos', 'cestou_comparar_cesta', 'cestou_reportar_preco']);
 const TABELAS = { produtos: ['id', 'nome', 'marca', 'conteudo_qtd', 'conteudo_un', 'por_peso', 'imagem_url', 'categoria'], lojas: ['id', 'nome', 'endereco', 'lat', 'lng'] };
 
 // PostgREST devolve numeric como número JSON; o PGlite devolve como texto.
@@ -204,6 +193,30 @@ createServer(async (req, res) => {
       for await (const c of req) corpo += c;
       const [s, j] = await rpc(m[1], JSON.parse(corpo || '{}'));
       return enviar(s, j);
+    }
+    // Edge Function ler-nfce com o mesmo núcleo do Supabase (a SEFAZ é a real; o banco é o PGlite)
+    if (url.pathname === '/functions/v1/ler-nfce' && req.method === 'POST') {
+      let corpo = '';
+      for await (const c of req) corpo += c;
+      const registrar = async (nota, verificada, dispositivo) => {
+        try {
+          return (await db.query('select cestou_registrar_nfce($1::jsonb, $2, $3) as r', [JSON.stringify(nota), verificada, dispositivo])).rows[0].r;
+        } catch (e) {
+          throw e.code === 'P0001' ? new ErroRegistro(e.message) : e; // raise exception do 012
+        }
+      };
+      const [s, j] = await processar(JSON.parse(corpo || '{}'), fetch, registrar);
+      return enviar(s, j);
+    }
+    // "Compartilhar" sem service worker (http://localhost): mesmo redirecionamento que o sw.js faz
+    if (url.pathname === '/compartilhar' && req.method === 'POST') {
+      let corpo = '';
+      for await (const c of req) corpo += c;
+      const d = new URLSearchParams(corpo);
+      const q = new URLSearchParams();
+      for (const k of ['title', 'text', 'url']) if (d.get(k)) q.set(k, d.get(k));
+      res.writeHead(303, { Location: `/#/compartilhado?${q}` });
+      return res.end();
     }
     const t = url.pathname.match(/^\/rest\/v1\/(\w+)$/);
     if (t && req.method === 'GET') {

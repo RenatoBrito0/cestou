@@ -1,4 +1,4 @@
-// Acesso ao Supabase via REST (PostgREST), sem SDK: 3 RPCs + leitura de 2 tabelas (produtos, lojas).
+// Acesso ao Supabase via REST (PostgREST), sem SDK: RPCs, leitura de 2 tabelas (produtos, lojas) e a Edge Function ler-nfce.
 import { CONFIG } from './config.js';
 
 export const modoDemo = !CONFIG.supabaseUrl;
@@ -92,8 +92,26 @@ export function compararCesta({ itens, lat, lng, raio }, signal) {
   return rpc('cestou_comparar_cesta', { p_itens: itens, p_lat: lat, p_lng: lng, p_raio_km: raio }, signal);
 }
 
-export function enviarNfce(url) {
-  return rpc('cestou_enviar_nfce', { p_url: url, p_dispositivo: dispositivo() });
+/**
+ * Lê a nota pela Edge Function ler-nfce: { link } da página detalhada da SEFAZ (com token) ou { texto } colado.
+ * O link e o texto não são guardados em lugar nenhum (nem aqui, nem na função).
+ */
+export async function lerNfce({ link = null, texto = null }) {
+  if (semServidor) throw new ErroApi('App ainda sem banco de dados: preencha supabaseUrl e supabaseAnonKey em js/config.js.');
+  const url = (modoDemo ? location.origin : CONFIG.supabaseUrl.replace(/\/+$/, '')) + '/functions/v1/ler-nfce';
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST', headers, signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({ link, texto, dispositivo: dispositivo() }),
+    });
+  } catch (e) {
+    if (e.name === 'TimeoutError') throw new ErroApi('A leitura demorou demais. Tente de novo.');
+    throw new ErroApi(navigator.onLine === false ? 'Sem internet.' : 'Não foi possível falar com o servidor.');
+  }
+  const corpo = await res.json().catch(() => null);
+  if (!res.ok) throw new ErroApi(corpo?.erro ?? `Erro ${res.status} no servidor.`);
+  return corpo;
 }
 
 export function reportarPreco({ lojaId, produtoId, preco, obs = null }) {

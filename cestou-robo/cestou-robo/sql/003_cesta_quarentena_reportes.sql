@@ -311,7 +311,7 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 4. Reportes dos usuários: NFC-e (QR Code), etiqueta (OCR) e divergência.
---    NFC-e é documento fiscal: entra direto. Etiqueta/divergência precisam
+--    NFC-e é documento fiscal: entra direto (a leitura da nota é o 012). Etiqueta/divergência precisam
 --    de 2 usuários diferentes com o mesmo preço em 48 h.
 -- ---------------------------------------------------------------------
 create table if not exists reportes_preco (
@@ -340,60 +340,6 @@ language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub',
                   nullif(current_setting('request.jwt.claim.sub', true), ''))::uuid
 $$;
-
--- Recebe o JSON do "Leitor NFC-e DF" e registra os itens.
--- Preço = (valor_total - desconto) / quantidade: o que a pessoa pagou de fato.
-create or replace function cestou_registrar_nfce(p jsonb)
-returns jsonb language plpgsql security definer set search_path = public as $$
-declare
-  v_loja   uuid;
-  v_cnpj   text := regexp_replace(coalesce(p->>'cnpj_filial', ''), '\D', '', 'g');
-  v_chave  text := regexp_replace(coalesce(p->>'chave', ''), '\D', '', 'g');
-  v_user   uuid := cestou_usuario_atual();
-  v_em     timestamptz;
-  it       jsonb;
-  v_gtin   text;
-  v_prod   uuid;
-  v_preco  numeric;
-  n_itens  int := 0;
-  n_casados int := 0;
-begin
-  if length(v_chave) <> 44 then raise exception 'chave da NFC-e inválida'; end if;
-  begin
-    -- data da nota é hora de Brasília, sem fuso: lê como "relógio de parede" e converte
-    v_em := (to_timestamp(substring(p->>'emissao' from '\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}'),
-                          'DD/MM/YYYY HH24:MI:SS') at time zone current_setting('TimeZone'))
-            at time zone 'America/Sao_Paulo';
-  exception when others then v_em := null;
-  end;
-  v_em := coalesce(v_em, now());
-  if v_em < now() - interval '30 days' then raise exception 'nota com mais de 30 dias'; end if;
-
-  select l.id into v_loja from lojas l where l.cnpj = v_cnpj;
-
-  for it in select value from jsonb_array_elements(coalesce(p->'itens', '[]'::jsonb)) loop
-    v_preco := case when (it->>'quantidade')::numeric > 0 and (it->>'valor_total')::numeric > 0
-                    then round(((it->>'valor_total')::numeric - coalesce((it->>'desconto')::numeric, 0))
-                               / (it->>'quantidade')::numeric, 2)
-                    else (it->>'preco_unitario')::numeric end;
-    continue when v_preco is null or v_preco <= 0;
-    v_gtin := cestou_gtin14(it->>'ean');
-    v_prod := null;
-    if v_gtin is not null then select id into v_prod from produtos where gtin = v_gtin; end if;
-
-    insert into reportes_preco (origem, loja_id, cnpj, produto_id, gtin, descricao, preco_visto,
-                                chave_nfce, n_item, usuario_id, visto_em)
-    values ('nfce', v_loja, v_cnpj, v_prod, v_gtin, it->>'descricao', v_preco,
-            v_chave, coalesce((it->>'n')::int, n_itens + 1), v_user, v_em)
-    on conflict do nothing;
-    if found then
-      n_itens := n_itens + 1;
-      if v_prod is not null then n_casados := n_casados + 1; end if;
-    end if;
-  end loop;
-
-  return jsonb_build_object('loja_encontrada', v_loja is not null, 'itens', n_itens, 'casados', n_casados);
-end $$;
 
 -- Aceita os reportes confirmados e grava em "precos" (triggers geram histórico).
 create or replace function cestou_processar_reportes() returns integer
@@ -446,13 +392,10 @@ create policy usuario_le_os_seus on reportes_preco for select using (usuario_id 
 
 revoke execute on function cestou_processar_reportes() from public;
 revoke execute on function cestou_sugerir_equivalencias(real, int) from public;
-revoke execute on function cestou_registrar_nfce(jsonb) from public;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
     execute 'revoke execute on function cestou_processar_reportes() from anon, authenticated';
     execute 'revoke execute on function cestou_sugerir_equivalencias(real, int) from anon, authenticated';
-    execute 'revoke execute on function cestou_registrar_nfce(jsonb) from anon';
-    execute 'grant execute on function cestou_registrar_nfce(jsonb) to authenticated';
     execute 'grant execute on function cestou_comparar_lista(jsonb, uuid[], int) to anon, authenticated';
     execute 'grant insert, select on reportes_preco to authenticated';
   end if;

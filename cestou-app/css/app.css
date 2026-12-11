@@ -312,5 +312,15 @@ svg.i.coroa { width: 16px; height: 16px; color: #F59E0B; fill: #FDE68A; stroke-w
 .mira { position: absolute; inset: 14% 14% auto; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; pointer-events: none;
   }
 .nfce { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--linha); padding-top: 12px; }
+.nfce textarea { border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; font: 15px/1.4 var(--f-corpo); resize: vertical; min-height: 72px; }
+.nfce-passo { display: flex; flex-direction: column; gap: 8px; background: var(--marca-suave); border-radius: 14px; padding: 14px; }
+.nfce-passo .titulo2 { margin: 0; }
+.nfce-passo ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+.nfce-resumo { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.nfce-resumo .titulo { margin: 0; }
+.nfce-resumo .btn { align-self: stretch; }
+.nfce-ok { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--melhor-suave); color: var(--melhor); }
+.nfce-ok .i { width: 26px; height: 26px; }
+.nfce-loja { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
