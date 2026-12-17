@@ -67,7 +67,9 @@ test('coleta repetida de 3.000 itens: o gatilho não roda e o tempo fica igual c
     await db.exec('alter table produtos_rede enable trigger produtos_rede_nomes_ins, enable trigger produtos_rede_nomes_upd');
   }
   t.diagnostic(`coleta repetida de 3.000 itens: com gatilho ${mediana(com).toFixed(0)} ms, sem gatilho ${mediana(sem).toFixed(0)} ms`);
-  assert.ok(mediana(com) < mediana(sem) * 1.15 + 50, `com ${mediana(com)} ms x sem ${mediana(sem)} ms`);
+  // A garantia é o zero acima; o tempo só pega um gatilho caro por engano. Margem larga: a suíte roda
+  // os arquivos em paralelo e a máquina ocupada mexe na medida.
+  assert.ok(mediana(com) < mediana(sem) * 1.5 + 100, `com ${mediana(com)} ms x sem ${mediana(sem)} ms`);
 });
 
 test('o 015 pode rodar de novo sem refazer a coluna nem perder os nomes', async () => {

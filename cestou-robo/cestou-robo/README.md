@@ -22,7 +22,7 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista e relato), `011_departamentos.sql` (categoria = departamento), `012_nfce.sql` (leitura da NFC-e), `013_rede_cnpj_raiz.sql` (rede pela raiz do CNPJ e apelidos), `014_lojas_piloto_2.sql` (Assaí, Dia a Dia, Ultrabox e Tático, sem coordenada) e `015_nomes_busca.sql` (busca pelos nomes do produto em todas as redes). Troque os PREENCHER antes. Depois do `014`, rode `npm run geocodificar`.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista e relato), `011_departamentos.sql` (categoria = departamento), `012_nfce.sql` (leitura da NFC-e), `013_rede_cnpj_raiz.sql` (rede pela raiz do CNPJ e apelidos), `014_lojas_piloto_2.sql` (Assaí, Dia a Dia, Ultrabox e Tático, sem coordenada) , `015_nomes_busca.sql` (busca pelos nomes do produto em todas as redes) e `016_coord_lojas_piloto_2.sql` (coordenadas das lojas do `014`, conferidas à mão). Troque os PREENCHER antes.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
@@ -47,7 +47,7 @@ O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o proces
 - Localmente: `ALVO=atacadaobr14 npm run coletar` coleta só esse seller. Sem `ALVO`, coleta todos, um por vez. Travas no banco: jobs de sellers diferentes rodam juntos; o mesmo seller nunca roda duas vezes; uma coleta de tudo não roda junto com nenhum job.
 - Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo e, se quiser, um seller só.
 - O robô usa só o Repository secret `DATABASE_URL`. A chave `service_role` do Supabase não entra no workflow nem no `.env` do robô (só nos secrets da Edge Function `ler-nfce`, que o próprio Supabase injeta).
-- Antes da coleta, o job `alvos` roda `npm run geocodificar` (lojas ativas sem coordenada). Se o Nominatim falhar, a coleta segue.
+- O geocodificador não roda no workflow: só à mão, com `--teste` antes (veja "Coordenada das lojas").
 - O GitHub pode atrasar execuções agendadas, às vezes em mais de 30 min, em horários de pico.
 - Em repositório público, o GitHub desliga os agendamentos depois de 60 dias sem nenhum commit. Para religar, basta um push ou ativar o workflow de novo na aba Actions.
 
@@ -120,7 +120,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento), `012` (leitura da NFC-e), `013` (rede pela raiz do CNPJ), `014` (lojas novas do piloto) e `015` (busca pelos nomes nas redes). Do `010` em diante, todos podem rodar de novo; se rodar o `012` de novo, rode o `013` depois (ele traz a versão nova de `cestou_registrar_nfce`). O app usa só a chave anon; as 3 RPCs principais:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento), `012` (leitura da NFC-e), `013` (rede pela raiz do CNPJ), `014` (lojas novas do piloto), `015` (busca pelos nomes nas redes) e `016` (coordenadas das lojas do `014`). Do `010` em diante, todos podem rodar de novo; se rodar o `012` de novo, rode o `013` depois (ele traz a versão nova de `cestou_registrar_nfce`). O app usa só a chave anon; as 3 RPCs principais:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
@@ -212,12 +212,15 @@ npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
 
 ## Coordenada das lojas (`npm run geocodificar`)
 
-Loja cadastrada sem lat/lng (o `014`, ou uma criada por NFC-e) não aparece no mapa nem no ranking até ganhar coordenada.
+Loja cadastrada sem lat/lng (uma criada por NFC-e, por exemplo) não aparece no mapa nem no ranking até ganhar coordenada.
 
-- `npm run geocodificar -- --teste` mostra o que acharia, sem gravar; `npm run geocodificar` grava.
+- O jeito preferido é à mão: o ponto no Google Maps (botão direito no mercado → copiar coordenadas), conferido, gravado numa migração com `coord_origem = 'manual'`, como o `016` fez com as 9 lojas do `014`.
+- O geocodificador roda só à mão, nunca no workflow. `npm run geocodificar -- --teste` mostra o que acharia, sem gravar; `npm run geocodificar` grava.
 - Consulta o Nominatim (OpenStreetMap): 1 chamada a cada 1,1 s ou mais, User-Agent com contato (`USER_AGENT`), e para em 403/429.
 - Tenta o endereço completo (`coord_origem = 'geocoder'`); se não achar, só o CEP (`'geocoder-cep'`: o app mostra "localização aproximada" perto do botão Rota).
 - Só aceita ponto dentro do DF e Entorno (lat -16,6 a -15,2; lng -48,6 a -47,0).
+- Trava: recusa o centro de uma área (rua, quadra, bairro, CEP; só vale estabelecimento, prédio ou número de casa) e ponto a menos de 50 m de outra loja já cadastrada. Recusada, a loja fica sem coordenada e sai no fim como "precisa de coordenada manual".
+- Com a trava, o CEP quase nunca passa (o Nominatim devolve a área do CEP); `'geocoder-cep'` fica para o caso raro em que o resultado pelo CEP é um estabelecimento.
 - Ponto errado: corrija `lat`/`lng` à mão e ponha `coord_origem = 'manual'`. As do `006` já são `manual`.
 
 ## Rede pela raiz do CNPJ (NFC-e)

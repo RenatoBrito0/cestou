@@ -21,14 +21,14 @@ test('nota do Assaí ("SENDAS DISTRIBUIDORA S/A"): cai no Assaí Ceilândia do 0
   const r = await registrar(nota());
   assert.equal(r.ja_importada, false);
   assert.equal(r.loja_nova, false);
-  assert.equal(r.loja_no_mapa, false);   // sem lat/lng até o geocodificar
+  assert.equal(r.loja_no_mapa, true);    // coordenada do 016 (loja sem lat/lng: teste da outra filial)
   assert.equal(r.rede, 'Assaí Atacadista');
   assert.equal(r.loja, 'Assaí Ceilândia');
   assert.deepEqual([r.itens_lidos, r.produtos_novos, r.precos_atualizados], [4, 4, 4]);
   assert.equal((await q(`select count(*)::int as n from redes where slug like 'sendas%'`))[0].n, 0);
 
-  const [loja] = await q('select cnpj, cep, cidade, uf, lat from lojas where id = $1', [r.loja_id]);
-  assert.deepEqual(loja, { cnpj: '06057223032022', cep: '72215010', cidade: 'Ceilândia', uf: 'DF', lat: null });
+  const [loja] = await q('select cnpj, cep, cidade, uf, lat::float8 as lat from lojas where id = $1', [r.loja_id]);
+  assert.deepEqual(loja, { cnpj: '06057223032022', cep: '72215010', cidade: 'Ceilândia', uf: 'DF', lat: -15.820891 });
   const precos = await q(`select p.nome, p.categoria, p.por_peso, p.revisar, pr.fonte, pr.preco_atual::text as preco, pr.coletado_em
                             from precos pr join produtos p on p.id = pr.produto_id where pr.loja_id = $1 order by p.nome`, [r.loja_id]);
   assert.deepEqual(precos.map((x) => [x.nome, x.categoria, x.por_peso, x.preco]), [

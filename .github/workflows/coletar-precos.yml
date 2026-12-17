@@ -76,11 +76,8 @@ jobs:
       - name: Testes do robô
         run: npm run testar
 
-      # Lojas ativas sem lat/lng (cadastro novo ou criada por NFC-e): coordenada pelo OpenStreetMap antes da coleta.
-      # Falha do Nominatim não impede a coleta.
-      - name: Geocodificar lojas sem coordenada
-        continue-on-error: true
-        run: npm run geocodificar
+      # O geocodificador (npm run geocodificar) roda só à mão, com --teste antes: no piloto o OpenStreetMap
+      # deu centro de quadra. Coordenada de loja nova: Google Maps, conferida, coord_origem = 'manual'.
 
       - name: Sellers ativos
         id: lista

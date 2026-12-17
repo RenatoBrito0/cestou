@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const PASTA_SQL = resolve(fileURLToPath(new URL('../../cestou-robo/cestou-robo/sql', import.meta.url)));
 
 /**
- * Banco com 001, 003, 004, 005; depois `semear(db)` (dados de exemplo, opcional); depois 007 a 015.
+ * Banco com 001, 003, 004, 005; depois `semear(db)` (dados de exemplo, opcional); depois 007 a 016.
  * O 006 e o 002 (lojas e configs reais) não entram.
  */
 export async function criarBanco({ semear } = {}) {
@@ -21,7 +21,7 @@ export async function criarBanco({ semear } = {}) {
   }
   if (semear) await semear(db);
   for (const f of ['007_permissoes.sql', '008_imagem_produto.sql', '009_so_atacado.sql', '010_app_telas.sql', '011_departamentos.sql', '012_nfce.sql',
-    '013_rede_cnpj_raiz.sql', '014_lojas_piloto_2.sql', '015_nomes_busca.sql']) {
+    '013_rede_cnpj_raiz.sql', '014_lojas_piloto_2.sql', '015_nomes_busca.sql', '016_coord_lojas_piloto_2.sql']) {
     await db.exec(await readFile(join(PASTA_SQL, f), 'utf8'));
   }
   return db;
