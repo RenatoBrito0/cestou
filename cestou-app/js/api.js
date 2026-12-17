@@ -81,7 +81,7 @@ export function lojasPerto({ lat, lng, raio }) {
 }
 
 export function quedas({ lat, lng, raio }) {
-  return rpc('cestou_quedas', { p_lat: lat, p_lng: lng, p_raio_km: raio, p_limite: 12 });
+  return rpc('cestou_quedas', { p_lat: lat, p_lng: lng, p_raio_km: raio, p_limite: 30 });
 }
 
 export function precosDaLoja({ lojaId, q = null }, signal) {

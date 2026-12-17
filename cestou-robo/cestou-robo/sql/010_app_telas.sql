@@ -20,9 +20,12 @@
 -- ---------------------------------------------------------------------
 -- 1) Mercados monitorados no raio, do mais perto ao mais longe
 -- ---------------------------------------------------------------------
-create or replace function cestou_lojas_perto(p_lat float8, p_lng float8, p_raio_km float8 default 10)
+-- precos_hoje: preços vigentes (fora os só do site) coletados hoje, no horário de Brasília (sinal "N preços
+-- atualizados hoje no seu raio" do Início).
+drop function if exists cestou_lojas_perto(float8, float8, float8);
+create function cestou_lojas_perto(p_lat float8, p_lng float8, p_raio_km float8 default 10)
 returns table (loja_id uuid, loja text, rede text, endereco text, lat float8, lng float8,
-               distancia_km numeric, precos int, atualizado_em timestamptz)
+               distancia_km numeric, precos int, atualizado_em timestamptz, precos_hoje int)
 language sql stable security invoker as $$
   with perto as (
     select l.id, l.nome, r.nome as rede, l.endereco, l.lat, l.lng,
@@ -32,7 +35,10 @@ language sql stable security invoker as $$
   )
   select pt.id, pt.nome, pt.rede, pt.endereco, pt.lat, pt.lng, round(pt.dist::numeric, 1),
          (select count(*)::int from v_preco_vigente v where v.loja_id = pt.id and not v.so_site),
-         (select max(pc.coletado_em) from precos pc where pc.loja_id = pt.id)
+         (select max(pc.coletado_em) from precos pc where pc.loja_id = pt.id),
+         (select count(*)::int from v_preco_vigente v
+           where v.loja_id = pt.id and not v.so_site
+             and v.coletado_em >= (date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'))
     from perto pt
    where pt.dist <= p_raio_km
    order by pt.dist

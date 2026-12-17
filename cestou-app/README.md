@@ -1,14 +1,15 @@
 # Cestou · Web App (PWA)
 
-Abas fixas: Início (busca, atalhos, quedas reais e mercados perto), Buscar (ranking por filial e histórico), Lista (compara a cesta inteira por mercado) e Escanear (NFC-e pelo QR Code, pelo "Compartilhar" do Android ou colada). Local padrão: Ceilândia Sul, DF, 10 km.
+Abas fixas: Início (Busca rápida com as buscas recentes primeiro, 3 quedas reais com "Ver todas", mapa compacto dos mercados no raio e quantos preços foram atualizados hoje), Buscar (ranking por filial e histórico), Lista (compara a cesta inteira por mercado) e Escanear (NFC-e pelo QR Code, pelo "Compartilhar" do Android ou colada). Local padrão: Ceilândia Sul, DF, 10 km. Tocar no local do topo ("Ceilândia Sul · 10 km") abre a folha "Raio e região": 5, 10, 20 ou 30 km e as regiões prontas com 1 toque; CEP e GPS ficam em "Alterar CEP ou usar minha localização".
 É estático (HTML + CSS + JS, sem build). Os dados vêm do Supabase por RPCs (`cestou_buscar`, `cestou_ranking`, `cestou_historico` e as do SQL `010`), pela Edge Function `ler-nfce` (leitura da NFC-e) e pela leitura das tabelas públicas `produtos` e `lojas` (o mapa usa só lojas ativas com coordenada).
 
 ```
 index.html            casca do app (cabeçalho verde, busca, área das telas)
 css/app.css           identidade do protótipo (tema claro, #059669)
-js/app.js             telas e rotas (#/inicio, #/busca, #/produto/<id>, #/historico/<produto>/<loja>, #/loja/<id>, #/lista, #/escanear, #/local)
+js/app.js             telas e rotas (#/inicio, #/quedas, #/busca, #/produto/<id>, #/historico/<produto>/<loja>, #/loja/<id>, #/lista, #/escanear, #/local)
 js/lista.js           lista de compras no aparelho e comparação da cesta por mercado
 js/atalhos.js         atalhos do Início, itens rápidos da lista e locais prontos
+js/recentes.js        buscas recentes (só no aparelho), primeiro na Busca rápida
 js/qr.js              leitor de QR da NFC-e (BarcodeDetector; sem ele, jsQR do CDN com SRI)
 js/nfce.js            o que chegou na tela Escanear (QR, link com token, chave, texto) e o resumo da leitura; sem DOM
 js/api.js             chamadas REST ao Supabase (sem SDK)

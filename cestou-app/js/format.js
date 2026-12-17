@@ -132,8 +132,8 @@ export function etiqueta(v) {
   return { reais: milhar.format(Math.floor(cent / 100)), centavos: String(cent % 100).padStart(2, '0') };
 }
 
-/** 7.1 -> "−7,1%" (sinal de menos de verdade); 0 ou nulo -> "" */
+/** 7.1 -> "−7%" (inteiro, sinal de menos de verdade; nunca "−0%"); 0 ou nulo -> "" */
 export function textoQueda(pct) {
   const x = n(pct);
-  return x == null || !(x > 0) ? '' : `−${num1.format(x)}%`;
+  return x == null || !(x > 0) ? '' : `−${Math.max(1, Math.round(x))}%`;
 }

@@ -1,5 +1,5 @@
 // Cestou PWA. Abas: Início, Buscar, Lista, Escanear. Rotas por hash (o voltar do celular funciona):
-// #/inicio, #/busca, #/produto/<id>, #/historico/<produto>/<loja>, #/loja/<id>, #/lista, #/escanear, #/local
+// #/inicio, #/quedas, #/busca, #/produto/<id>, #/historico/<produto>/<loja>, #/loja/<id>, #/lista, #/escanear, #/local
 import * as api from './api.js';
 import { CHIPS_INICIO, ITENS_RAPIDOS, LOCAIS_PRONTOS, LOCAL_PADRAO } from './atalhos.js';
 import * as f from './format.js';
@@ -7,6 +7,7 @@ import { svgHistorico } from './grafico.js';
 import * as L from './lista.js';
 import * as loc from './local.js';
 import { criarMapa } from './mapa.js';
+import * as rec from './recentes.js';
 import * as nfce from './nfce.js';
 import { lerQr, qrSuportado } from './qr.js';
 
@@ -60,6 +61,8 @@ const ICONE = {
   menos: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
   ok: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  relogio: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  desce: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7l6 6 4-4 6 6"/><path d="M20 10v5h-5"/></svg>',
   loja: '<svg class="i" viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>',
 };
 
@@ -69,7 +72,7 @@ function irPara(hash) {
   else render();
 }
 
-const ABA_DA_ROTA = { inicio: 'inicio', loja: 'inicio', busca: 'busca', produto: 'busca', historico: 'busca', lista: 'lista', escanear: 'escanear' };
+const ABA_DA_ROTA = { inicio: 'inicio', quedas: 'inicio', loja: 'inicio', busca: 'busca', produto: 'busca', historico: 'busca', lista: 'lista', escanear: 'escanear' };
 
 function render() {
   const [rota = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
@@ -81,6 +84,7 @@ function render() {
   window.scrollTo(0, 0);
   switch (rota) {
     case 'local': return telaLocal();
+    case 'quedas': return telaQuedas();
     case 'busca': return telaBusca();
     case 'produto': return telaRanking(decodeURIComponent(a));
     case 'historico': return telaHistorico(decodeURIComponent(a), decodeURIComponent(b));
@@ -93,8 +97,9 @@ function render() {
 
 function atualizarCabecalho(rota) {
   const l = estado.local;
-  $('#loc-txt').textContent = l.rotulo;
-  $('#loc-raio').textContent = `${l.raio} km`;
+  // "Ceilândia Sul · 10 km": o toque abre o seletor rápido de raio e região
+  $('#loc-txt').textContent = `${l.rotulo.split(',')[0]} · ${l.raio} km`;
+  $('#loc-btn').setAttribute('aria-label', `Local: ${l.rotulo}, raio de ${l.raio} km. Trocar raio ou região`);
   $('#form-busca').hidden = !['inicio', 'busca', ''].includes(rota);
   $('#demo').hidden = !api.modoDemo;
   const aba = ABA_DA_ROTA[rota] ?? (rota === 'local' ? null : 'inicio');
@@ -148,25 +153,32 @@ const chaveLocal = () => `${estado.local.lat},${estado.local.lng},${estado.local
 // ---------------------------------------------------------------- Início
 function telaInicio() {
   campoBusca.value = estado.q;
+  const chips = rec.chipsBuscaRapida(rec.carregar(), CHIPS_INICIO);
   tela.innerHTML = `
-    <div class="atalhos" role="list" aria-label="Busca rápida">
-      ${CHIPS_INICIO.map((c, i) => `<button class="chip" role="listitem" data-chip="${i}">${esc(c.rotulo)}</button>`).join('')}
-    </div>
     <section class="secao">
-      <h2 class="secao-t">Quedas reais perto de você</h2>
-      <p class="secao-sub">Preço de hoje contra a média dos últimos 30 dias na mesma loja.</p>
-      <div id="quedas"><div class="carregando">Procurando quedas…</div></div>
+      <h2 class="secao-t">Busca rápida</h2>
+      <div class="atalhos" role="list" aria-label="Busca rápida">
+        ${chips.map((c, i) => `<button class="chip${c.recente ? ' chip-recente' : ''}" role="listitem" data-chip="${i}"${c.recente ? ' title="Busca recente"' : ''}>${c.recente ? ICONE.relogio : ''}${esc(c.rotulo)}</button>`).join('')}
+      </div>
     </section>
     <section class="secao">
-      <h2 class="secao-t">Mercados perto de você</h2>
-      <p class="secao-sub">Até ${estado.local.raio} km de ${esc(estado.local.rotulo)}.</p>
-      <ul class="mercados" id="mercados"><li class="carregando">Carregando mercados…</li></ul>
+      <div class="secao-cab"><h2 class="secao-t">Quedas reais perto de você</h2><a class="secao-mais" id="ver-quedas" href="#/quedas" hidden>Ver todas</a></div>
+      <p class="secao-sub">Preço de hoje contra a média dos últimos 30 dias na mesma loja.</p>
+      <div id="quedas-inicio"><div class="carregando">Procurando quedas…</div></div>
+    </section>
+    <section class="secao">
+      <div class="secao-cab"><h2 class="secao-t">Mercados por perto</h2><span class="secao-conta num" id="n-mercados"></span></div>
+      <div class="mapbox">
+        <p class="pulso num" id="pulso" hidden></p>
+        <div class="mapa mapa-mini" id="mapa-inicio" role="region" aria-label="Mapa dos mercados no raio"></div>
+        <ul class="mercados" id="mercados"><li class="carregando">Carregando mercados…</li></ul>
+      </div>
     </section>`;
 
   $('.atalhos').onclick = (e) => {
     const b = e.target.closest('[data-chip]');
     if (!b) return;
-    const chip = CHIPS_INICIO[Number(b.dataset.chip)];
+    const chip = chips[Number(b.dataset.chip)];
     estado.resultados = [];
     if (chip.departamento) {
       estado.categoria = chip;
@@ -178,31 +190,50 @@ function telaInicio() {
     irPara('#/busca');
   };
 
-  const chave = chaveLocal();
-  const dados = estado.inicio?.chave === chave
-    ? estado.inicio
-    : (estado.inicio = { chave, quedas: api.quedas(estado.local), lojas: api.lojasPerto(estado.local) });
+  const dados = dadosInicio();
   // Se der erro, a próxima visita ao Início tenta de novo
   const falhou = () => { if (estado.inicio === dados) estado.inicio = null; };
 
   dados.quedas.then((rows) => {
-    const alvo = $('#quedas');
+    const alvo = $('#quedas-inicio');
     if (!alvo) return;
+    $('#ver-quedas').hidden = rows.length === 0;
     alvo.innerHTML = rows.length
-      ? `<div class="trilho">${rows.map(cartaoQueda).join('')}</div>`
+      ? `<div class="dlista">${rows.slice(0, 3).map(linhaQueda).join('')}</div>`
       : mensagem('Nenhuma queda por enquanto', 'Precisamos de pelo menos dois preços da mesma loja para comparar com a média. As quedas aparecem conforme o robô volta às lojas.');
   }).catch((e) => {
     falhou();
-    const alvo = $('#quedas');
+    const alvo = $('#quedas-inicio');
     if (alvo) alvo.innerHTML = mensagem('Não deu para carregar as quedas', e.message, 'erro');
   });
+
+  // Mapa fixo do raio com os pinos dos mercados (sem Leaflet, a lista segue sozinha)
+  const mapa = criarMapa($('#mapa-inicio'), { compacto: true });
+  estado.mapa = mapa;
+  if (mapa) mapa.marcarLocal(estado.local, estado.local.raio);
+  else $('#mapa-inicio').hidden = true;
 
   dados.lojas.then((rows) => {
     const alvo = $('#mercados');
     if (!alvo) return;
-    alvo.innerHTML = rows.length
-      ? rows.map(linhaMercado).join('')
-      : `<li>${mensagem(`Nenhum mercado em ${estado.local.raio} km`, 'Aumente o raio para ver as lojas monitoradas mais longe.')}<div class="centro"><a class="btn" href="#/local">Mudar local ou raio</a></div></li>`;
+    $('#n-mercados').textContent = `${rows.length} ${rows.length === 1 ? 'mercado' : 'mercados'} no raio`;
+    const hoje = rows.reduce((s, m) => s + (m.precos_hoje ?? 0), 0);
+    $('#pulso').hidden = hoje === 0;
+    $('#pulso').textContent = `${hoje.toLocaleString('pt-BR')} ${hoje === 1 ? 'preço atualizado' : 'preços atualizados'} hoje no seu raio`;
+    if (estado.mapa === mapa) mapa?.mostrarLojas(rows.map((m) => ({ nome: m.loja, lat: m.lat, lng: m.lng, rede: { nome: m.rede } })));
+    if (!rows.length) {
+      alvo.innerHTML = `<li>${mensagem(`Nenhum mercado em ${estado.local.raio} km`, 'Aumente o raio para ver as lojas monitoradas mais longe.')}<div class="centro"><button class="btn" data-abrir-local>Mudar raio ou região</button></div></li>`;
+      alvo.querySelector('[data-abrir-local]').onclick = abrirSeletorLocal;
+      return;
+    }
+    let todos = false;
+    const desenhar = () => {
+      alvo.innerHTML = (todos ? rows : rows.slice(0, 3)).map(linhaMercado).join('') +
+        (rows.length > 3 ? `<li class="mercados-mais"><button class="btn-texto" id="todos-mercados" aria-expanded="${todos}">${todos ? 'Mostrar menos' : `Ver os ${rows.length} mercados`}</button></li>` : '');
+      const b = $('#todos-mercados');
+      if (b) b.onclick = () => { todos = !todos; desenhar(); };
+    };
+    desenhar();
   }).catch((e) => {
     falhou();
     const alvo = $('#mercados');
@@ -210,16 +241,105 @@ function telaInicio() {
   });
 }
 
-function cartaoQueda(q) {
+/** Quedas e mercados do local/raio atual: buscados uma vez e reaproveitados pelo Início e pela tela Quedas. */
+function dadosInicio() {
+  const chave = chaveLocal();
+  if (estado.inicio?.chave !== chave) {
+    estado.inicio = { chave, quedas: api.quedas(estado.local), lojas: api.lojasPerto(estado.local) };
+  }
+  return estado.inicio;
+}
+
+/** Linha compacta de queda: preço antigo riscado, pílula da queda, preço, R$/kg, mercado, distância e frescor. */
+function linhaQueda(q) {
   const ref = f.precoRef(q.preco_ref, q.un_ref);
-  return `<a class="queda" href="#/produto/${encodeURIComponent(q.produto_id)}">
-    ${miniatura(q.imagem_url, 'queda-img')}
-    <span class="queda-pct num">${f.textoQueda(q.queda_pct)}</span>
-    <span class="queda-nome">${esc(q.nome)}</span>
-    ${etiqueta(q.preco, 'etq-amarela')}
-    <span class="queda-ref num">${ref ? `${ref} · ` : ''}média ${f.moeda(q.media)}</span>
-    <span class="queda-loja">${esc(q.loja)}<span class="num"> a ${esc(f.distancia(q.distancia_km))}</span></span>
+  const idade = f.idade(q.horas_desde);
+  const frescor = idade.velho ? 'velho' : Number(q.horas_desde) < 24 ? 'fresco' : '';
+  return `<a class="drow" href="#/produto/${encodeURIComponent(q.produto_id)}">
+    ${miniatura(q.imagem_url, 'drow-img')}
+    <span class="drow-info">
+      <span class="drow-nome">${esc(q.nome)}</span>
+      <span class="drow-meta">${esc(q.loja)}</span>
+      <span class="drow-meta num">${esc(f.distancia(q.distancia_km))}${idade.texto ? ` <span class="relogio ${frescor}">${ICONE.relogio}${esc(idade.texto.replace('visto há ', 'há '))}</span>` : ''}</span>
+    </span>
+    <span class="drow-preco num">
+      <span class="pilula-queda" aria-label="queda de ${esc(f.textoQueda(q.queda_pct).slice(1))}">${ICONE.desce}${esc(f.textoQueda(q.queda_pct))}</span>
+      ${etiqueta(q.preco, 'etq-amarela etq-mini')}
+      <s class="drow-de" aria-label="média de 30 dias: ${esc(f.moeda(q.media))}">de ${esc(f.moeda(q.media))}</s>
+      ${ref ? `<span class="ref">${esc(ref)}</span>` : ''}
+    </span>
   </a>`;
+}
+
+// ---------------------------------------------------------------- Quedas (todas do raio)
+function telaQuedas() {
+  tela.innerHTML = `<a class="voltar" href="#/inicio">${ICONE.voltar} Início</a>
+    <section class="secao">
+      <h1 class="secao-t">Quedas reais perto de você</h1>
+      <p class="secao-sub">Até ${estado.local.raio} km de ${esc(estado.local.rotulo)}. Preço de hoje contra a média dos últimos 30 dias na mesma loja.</p>
+      <div id="quedas-todas"><div class="carregando">Procurando quedas…</div></div>
+    </section>`;
+  const dados = dadosInicio();
+  dados.quedas.then((rows) => {
+    const alvo = $('#quedas-todas');
+    if (!alvo) return;
+    alvo.innerHTML = rows.length
+      ? `<div class="dlista">${rows.map(linhaQueda).join('')}</div>`
+      : mensagem('Nenhuma queda por enquanto', 'As quedas aparecem conforme o robô volta às lojas.');
+  }).catch((e) => {
+    if (estado.inicio === dados) estado.inicio = null;
+    const alvo = $('#quedas-todas');
+    if (alvo) alvo.innerHTML = mensagem('Não deu para carregar as quedas', e.message, 'erro');
+  });
+}
+
+// ---------------------------------------------------------------- Raio e região (toque no local do topo)
+/** Troca local/raio e refaz tudo o que dependia do anterior. */
+function trocarLocal(novo) {
+  estado.local = novo;
+  loc.salvar(novo);
+  estado.ranking.clear();
+  estado.resultados = [];
+  estado.inicio = null;
+}
+
+function abrirSeletorLocal() {
+  const folha = $('#folha-local');
+  const l = estado.local;
+  folha.innerHTML = `
+    <div class="folha-cab">
+      <h2 class="titulo2" id="folha-local-t">Raio e região</h2>
+      <button class="item-x" data-fechar aria-label="Fechar">${ICONE.x}</button>
+    </div>
+    <p class="sub">Toque para trocar. Fica salvo só neste aparelho.</p>
+    <h3 class="folha-t">Raio de busca</h3>
+    <div class="raios-rapidos">
+      ${loc.RAIOS.map((r) => `<button data-raio="${r}" aria-pressed="${r === l.raio}"><b class="num">${r}</b> km</button>`).join('')}
+    </div>
+    <h3 class="folha-t">Região</h3>
+    <div class="prontos">
+      ${LOCAIS_PRONTOS.map((p, i) => `<button class="pronto" data-p="${i}" aria-pressed="${p.lat === l.lat && p.lng === l.lng}">${ICONE.pin}<span><b>${esc(p.rotulo)}</b><small>${p.raio} km</small></span></button>`).join('')}
+    </div>
+    <button class="btn" data-outro>${ICONE.gps} Alterar CEP ou usar minha localização</button>`;
+  const fechar = () => folha.close();
+  folha.onclick = (e) => {
+    if (e.target === folha || e.target.closest('[data-fechar]')) return fechar(); // toque fora da folha também fecha
+    const r = e.target.closest('[data-raio]');
+    const p = e.target.closest('[data-p]');
+    if (r) {
+      trocarLocal({ ...estado.local, raio: Number(r.dataset.raio) });
+    } else if (p) {
+      trocarLocal({ ...LOCAIS_PRONTOS[Number(p.dataset.p)] });
+    } else if (e.target.closest('[data-outro]')) {
+      fechar();
+      return irPara('#/local');
+    } else {
+      return;
+    }
+    fechar();
+    render();
+  };
+  folha.showModal();
 }
 
 function linhaMercado(m) {
@@ -331,12 +451,7 @@ function telaLocal() {
   };
   $('#confirmar').onclick = () => {
     const { raio: _r, ...semRaio } = escolhido;
-    estado.local = { ...semRaio, raio };
-    loc.salvar(estado.local);
-    // tudo o que dependia do local/raio anterior é refeito
-    estado.ranking.clear();
-    estado.resultados = [];
-    estado.inicio = null;
+    trocarLocal({ ...semRaio, raio });
     irPara('#/inicio');
   };
 }
@@ -357,7 +472,11 @@ function telaBusca() {
   } else {
     $('#fardos').onchange = (e) => { estado.fardos = e.target.checked; buscarAgora(); };
   }
-  $('#resultados').onclick = cliqueAdicionar;
+  $('#resultados').onclick = (e) => {
+    // abriu um produto da busca digitada: vira busca recente no Início
+    if (!estado.categoria && e.target.closest('a.prod')) rec.registrar(estado.q);
+    cliqueAdicionar(e);
+  };
   if (cat || estado.q.trim().length >= 2) {
     estado.resultados.length ? desenharResultados() : buscarAgora();
   } else {
@@ -378,6 +497,7 @@ campoBusca.addEventListener('input', () => {
 });
 $('#form-busca').addEventListener('submit', (e) => {
   e.preventDefault();
+  rec.registrar(estado.q);
   clearTimeout(atraso);
   campoBusca.blur();
   estado.categoria = null;
@@ -1008,6 +1128,7 @@ function receberCompartilhado() {
 }
 
 // ---------------------------------------------------------------- início
+$('#loc-btn').onclick = abrirSeletorLocal;
 window.addEventListener('hashchange', () => { sessionStorage.setItem('cestou.navegou', '1'); receberCompartilhado(); render(); });
 window.addEventListener('storage', (e) => { // lista mudou em outra aba
   if (e.key === L.CHAVE) { estado.lista = L.carregar(); atualizarContador(); }

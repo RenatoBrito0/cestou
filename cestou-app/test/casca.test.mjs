@@ -26,7 +26,7 @@ test('index.html: ids que o app.js usa existem', () => {
   const html = ler('index.html');
   const js = ler('js/app.js');
   const ids = new Set([...js.matchAll(/\$\('#([a-z-]+)'\)/g)].map((m) => m[1]));
-  const doHtml = ['q', 'tela', 'form-busca', 'loc-txt', 'loc-raio', 'demo', 'cont-lista', 'toast'];
+  const doHtml = ['q', 'tela', 'form-busca', 'loc-btn', 'loc-txt', 'folha-local', 'demo', 'cont-lista', 'toast'];
   for (const id of doHtml) {
     assert.ok(ids.has(id) || js.includes(`'#${id}'`), `app.js não usa #${id}`);
     assert.ok(html.includes(`id="${id}"`), `index.html sem id="${id}"`);

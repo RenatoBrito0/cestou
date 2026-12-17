@@ -9,14 +9,16 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 /**
  * @param {HTMLElement} el contêiner (precisa ter altura definida no CSS)
+ * @param {{ compacto?: boolean }} [opcoes] compacto: mapa fixo do Início (sem arrastar nem zoom; os pinos abrem)
  * @returns {{ marcarLocal(l:{lat:number,lng:number,rotulo?:string}, raioKm:number): void,
  *             mudarRaio(raioKm:number): void, mostrarLojas(lojas:any[]): void, remover(): void } | null}
  */
-export function criarMapa(el) {
+export function criarMapa(el, { compacto = false } = {}) {
   const L = window.L;
   if (!L || !el) return null;
 
-  const mapa = L.map(el, { zoomControl: true, attributionControl: true }).setView(CENTRO_PILOTO, 11);
+  const fixo = compacto ? { dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : {};
+  const mapa = L.map(el, { zoomControl: !compacto, attributionControl: true, ...fixo }).setView(CENTRO_PILOTO, 11);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',

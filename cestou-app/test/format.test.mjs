@@ -79,7 +79,9 @@ test('etiqueta de gôndola: reais e centavos separados', () => {
 });
 
 test('queda: "−7,1%"', () => {
-  assert.equal(f.textoQueda(7.1), '−7,1%');
+  assert.equal(f.textoQueda(7.1), '−7%');
+  assert.equal(f.textoQueda(12.6), '−13%');
+  assert.equal(f.textoQueda(0.3), '−1%');
   assert.equal(f.textoQueda(12), '−12%');
   assert.equal(f.textoQueda(null), '');
   assert.equal(f.textoQueda(0), '');

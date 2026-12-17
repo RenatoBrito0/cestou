@@ -26,16 +26,16 @@
         <a class="logo" href="#/inicio" aria-label="Cestou, início">
           <img src="icons/cestou.svg" alt="" width="28" height="28"> Cestou
         </a>
-        <a class="loc" href="#/local" aria-label="Mudar local e raio">
+        <button class="loc" id="loc-btn" type="button" aria-haspopup="dialog">
           <svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
           <span id="loc-txt">Escolher local</span>
-          <b id="loc-raio" class="loc-raio"></b>
-        </a>
+          <svg class="i loc-seta" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
       </div>
       <form class="busca" id="form-busca" role="search">
         <div id="busca-wrap" class="busca-campo">
           <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar produto (ex.: arroz 5kg)" aria-label="Buscar produto">
+          <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar produto ou marca" aria-label="Buscar produto ou marca">
         </div>
       </form>
     </header>
@@ -57,6 +57,7 @@
         <svg class="i" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg>Escanear
       </a>
     </nav>
+    <dialog class="folha" id="folha-local" aria-labelledby="folha-local-t"></dialog>
     <div class="aviso-flutuante" id="toast" role="status" aria-live="polite" hidden></div>
   </div>
   <noscript>O Cestou precisa de JavaScript ligado.</noscript>
