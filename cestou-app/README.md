@@ -10,8 +10,9 @@ js/app.js             telas e rotas (#/inicio, #/quedas, #/busca, #/produto/<id>
 js/lista.js           lista de compras no aparelho e comparação da cesta por mercado
 js/atalhos.js         atalhos do Início, itens rápidos da lista e locais prontos
 js/recentes.js        buscas recentes (só no aparelho), primeiro na Busca rápida
-js/qr.js              leitor de QR da NFC-e (BarcodeDetector; sem ele, jsQR do CDN com SRI)
-js/nfce.js            o que chegou na tela Escanear (QR, link com token, chave, texto) e o resumo da leitura; sem DOM
+js/qr.js              leitor de QR da NFC-e pela câmera (lanterna, foco, zoom) e por foto (BarcodeDetector; reserva: jsQR do CDN com SRI)
+js/leitor.js          partes puras do leitor: ajustes da câmera, tentativas na foto, realce do cupom apagado; sem DOM
+js/nfce.js            o que chegou na tela Escanear (QR, link com token, chave, texto), validação da chave e o resumo da leitura; sem DOM
 js/api.js             chamadas REST ao Supabase (sem SDK)
 js/local.js           CEP (ViaCEP + BrasilAPI/OpenStreetMap, conferidos pelo bairro) e GPS, salvos só no aparelho
 js/mapa.js            mapa da tela de local (Leaflet + OpenStreetMap): ponto, círculo do raio e pinos das lojas
@@ -55,8 +56,13 @@ Ao mudar arquivos depois de publicar, troque `VERSAO` em `sw.js` (ex.: `cestou-v
 
 ## Leitura da NFC-e (tela Escanear)
 
-1. A pessoa lê o QR Code (ou cola o endereço, ou a chave de 44 dígitos: nota do DF emitida online dá para abrir só com a chave).
-2. O app mostra "Abrir nota na SEFAZ": ela passa pela verificação, toca em "Visualizar NFC-e Detalhada" e compartilha a página com o Cestou. No iPhone, ou sem o app instalado, copia o endereço e cola na tela.
+1. A pessoa lê o QR Code: câmera ao vivo no topo (liga sozinha quando a permissão já foi dada), "Ler de uma foto", "Digitar a chave", "Colar link da nota" e, por último, "Colar texto da nota".
+   - **Lanterna:** aparece só se a câmera disser que tem (`getCapabilities().torch`). Sem ela, o botão some e "Ler de uma foto" fica em destaque, com "Sem lanterna? Tire uma foto do QR com flash". A lanterna e a câmera desligam ao sair da tela ou quando o app vai para o fundo.
+   - **Câmera:** traseira, até 1920x1080, foco contínuo e zoom de 1,5x a 2x quando a câmera deixa.
+   - **Foto:** lida só no aparelho (não é enviada nem guardada). Tenta como veio, em cinza com contraste, reduzida a ~1000 px e girada 90°, 180° e 270°.
+   - **Chave digitada:** formata em blocos de 4, conta "N de 44" e valida (DV, UF 53/52, modelo 65, mês não futuro e até 30 dias, emissão normal) com a mensagem de cada caso. Nota do DF emitida online abre só com a chave.
+   - **Colar link da nota:** lê a área de transferência; se o navegador não deixar, foca o campo de texto com "Toque e segure para colar".
+2. O app mostra "Abrir nota na SEFAZ": ela passa pela verificação, toca em "Visualizar NFC-e Detalhada" e compartilha a página com o Cestou. No iPhone, ou sem o app instalado, copia o endereço e toca em "Colar link da nota". O link com token fica só na memória da tela: não vai para o endereço da página nem para o armazenamento do aparelho.
 3. A Edge Function lê os itens e o app mostra o resumo: loja, preços atualizados, produtos novos e "Ver preços desta loja".
 
 Reserva: o texto da nota colado (ou compartilhado) também é lido, mas vai para conferência da equipe antes de mudar preço.

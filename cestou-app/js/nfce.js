@@ -8,16 +8,57 @@
 const DF_QR = 'https://ww1.receita.fazenda.df.gov.br/DecVisualizador/nfce/qrcode?p=';
 const LINK_DETALHADO_DF = /https:\/\/ww1\.receita\.fazenda\.df\.gov\.br\/DecVisualizador\/NfceCompleta\/(\d{44})\?token=[^\s"'<>]+/i;
 
+/** Dígito verificador dos 43 primeiros dígitos: módulo 11, pesos 2 a 9 da direita para a esquerda; resto 0 ou 1 → 0. */
+export function dvChave(base43) {
+  let soma = 0;
+  for (let i = 42, peso = 2; i >= 0; i--, peso = peso === 9 ? 2 : peso + 1) soma += Number(base43[i]) * peso;
+  const resto = soma % 11;
+  return resto < 2 ? 0 : 11 - resto;
+}
+
 /** 44 dígitos com dígito verificador certo (módulo 11). */
 export function chaveValida(chave) {
-  if (!/^\d{44}$/.test(chave)) return false;
-  let soma = 0;
-  for (let i = 42, peso = 2; i >= 0; i--, peso = peso === 9 ? 2 : peso + 1) soma += Number(chave[i]) * peso;
-  const resto = soma % 11;
-  return (resto < 2 ? 0 : 11 - resto) === Number(chave[43]);
+  return /^\d{44}$/.test(chave) && dvChave(chave) === Number(chave[43]);
 }
 
 const ufDaChave = (chave) => (chave.startsWith('53') ? 'DF' : chave.startsWith('52') ? 'GO' : null);
+
+export const MSG_CHAVE = {
+  tamanho: 'A chave tem 44 números.',
+  dv: 'Algum número está errado. Confira a chave no cupom.',
+  uf: 'Por enquanto só lemos notas do DF e de Goiás.',
+  modelo: 'Essa chave não é de cupom fiscal (NFC-e).',
+  velha: 'Nota com mais de 30 dias: o preço já ficou velho para comparar.',  // a mesma regra de cestou_registrar_nfce
+  contingencia: 'Essa nota precisa do QR Code. Use a câmera ou a foto.',
+};
+const DIA_MS = 86_400_000;
+
+/** Só os dígitos do que foi digitado ou colado (espaços, pontos, barras somem), no máximo 44. */
+export const digitosChave = (texto) => String(texto ?? '').replace(/\D/g, '').slice(0, 44);
+
+/** "5326 1106 0572 …": blocos de 4, como vem impresso no cupom. */
+export const formatarChave = (texto) => digitosChave(texto).replace(/(\d{4})(?=\d)/g, '$1 ');
+
+/**
+ * Chave de 44 dígitos digitada: { ok, uf, chave, motivo }. Posições (1 = 1ª): UF 1-2, AAMM 3-6, CNPJ 7-20,
+ * modelo 21-22, série 23-25, número 26-34, tipo de emissão 35, código 36-43, DV 44.
+ * A chave só traz o mês: "mais de 30 dias" vale quando até o último dia do mês já passou de 30 dias.
+ */
+export function validarChaveNfce(bruto, hoje = new Date()) {
+  const chave = String(bruto ?? '').replace(/[\s./-]/g, '');
+  const uf = /^\d{2}/.test(chave) ? ufDaChave(chave) : null;
+  const nao = (motivo) => ({ ok: false, uf, chave, motivo });
+  if (!/^\d{44}$/.test(chave)) return nao(MSG_CHAVE.tamanho);
+  if (!chaveValida(chave)) return nao(MSG_CHAVE.dv);
+  if (!uf) return nao(MSG_CHAVE.uf);
+  if (chave.slice(20, 22) !== '65') return nao(MSG_CHAVE.modelo);
+  const ano = 2000 + Number(chave.slice(2, 4));
+  const mes = Number(chave.slice(4, 6));                                  // 1 a 12
+  if (mes < 1 || mes > 12 || ano * 12 + mes - 1 > hoje.getFullYear() * 12 + hoje.getMonth()) return nao(MSG_CHAVE.dv); // mês futuro: digitação
+  if (new Date(ano, mes, 1) < new Date(hoje.getTime() - 30 * DIA_MS)) return nao(MSG_CHAVE.velha);
+  if (chave[34] !== '1') return nao(MSG_CHAVE.contingencia);
+  return { ok: true, uf, chave, motivo: null };
+}
 
 /**
  * Endereço do QR Code da nota no DF, montado só com a chave. Vale para nota emitida online (tpEmis = 1,

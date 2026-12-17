@@ -301,6 +301,25 @@ svg.i.coroa { width: 16px; height: 16px; color: #F59E0B; fill: #FDE68A; stroke-w
 .camera video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: #000; }
 .mira { position: absolute; inset: 14% 14% auto; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; pointer-events: none;
   }
+.camera:not(.ligada) .mira { opacity: .35; }
+.cam-ligar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: auto; padding: 12px 20px; }
+.cam-btn { position: absolute; top: 10px; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(20,32,27,.6); color: #fff; cursor: pointer; }
+.cam-btn svg.i { width: 22px; height: 22px; }
+.cam-btn[hidden] { display: none; }
+.cam-fechar { right: 10px; }
+.cam-lanterna { left: 10px; }
+.cam-lanterna[aria-pressed="true"] { background: var(--etiqueta); color: var(--etiqueta-tinta); }
+.nfce-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nfce-opcoes .btn { padding: 12px 8px; }
+.btn.destaque { background: var(--marca-suave); border-color: var(--marca); color: var(--marca-forte); }
+.dica-flash { margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--marca-forte); }
+.nfce-chave { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--linha); padding-top: 12px; }
+.nfce-chave textarea { border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; font: 600 16px/1.45 var(--f-corpo);
+  font-variant-numeric: tabular-nums; width: 100%; resize: none; }
+.nfce-chave textarea[aria-invalid="true"] { border-color: var(--sobe); }
+.chave-conta { margin: 0; font-size: 13px; color: var(--apagado); font-variant-numeric: tabular-nums; }
+.nfce-dica { margin: 0; font-size: 14px; }
 .nfce { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--linha); padding-top: 12px; }
 .nfce textarea { border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; font: 15px/1.4 var(--f-corpo); resize: vertical; min-height: 72px; }
 .nfce-passo { display: flex; flex-direction: column; gap: 8px; background: var(--marca-suave); border-radius: 14px; padding: 14px; }
