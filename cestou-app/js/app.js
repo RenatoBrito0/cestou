@@ -50,6 +50,10 @@ const estado = {
   compartilhado: null, // texto vindo do "Compartilhar" (só em memória)
 };
 
+// Lojas com "localização aproximada" (coordenada pelo CEP): carregadas uma vez; sem o SQL 014, fica vazio.
+let lojasAprox = new Set();
+const lojasAproxPronto = api.lojasAproximadas().then((s) => { lojasAprox = s; }).catch(() => {});
+
 const ICONE = {
   pin: '<svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   rota: '<svg class="i" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>',
@@ -213,7 +217,7 @@ function telaInicio() {
   if (mapa) mapa.marcarLocal(estado.local, estado.local.raio);
   else $('#mapa-inicio').hidden = true;
 
-  dados.lojas.then((rows) => {
+  Promise.all([dados.lojas, lojasAproxPronto]).then(([rows]) => {
     const alvo = $('#mercados');
     if (!alvo) return;
     $('#n-mercados').textContent = `${rows.length} ${rows.length === 1 ? 'mercado' : 'mercados'} no raio`;
@@ -342,12 +346,18 @@ function abrirSeletorLocal() {
   folha.showModal();
 }
 
+/** Botão Rota; loja com coordenada só pelo CEP ganha o aviso discreto "localização aproximada". */
+function botaoRota(lat, lng, lojaId, classe = 'btn btn-mini btn-rota') {
+  const botao = `<a class="${classe}" href="${f.urlRota(lat, lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>`;
+  return lojasAprox.has(lojaId) ? `<span class="rota-col">${botao}<span class="aprox">localização aproximada</span></span>` : botao;
+}
+
 function linhaMercado(m) {
   const horas = m.atualizado_em ? (Date.now() - new Date(m.atualizado_em).getTime()) / 36e5 : null;
   const situacao = m.precos > 0
     ? `${m.precos} preço${m.precos > 1 ? 's' : ''}, ${f.idade(horas).texto.replace('visto', 'atualizado')}`
-    : 'Preços ainda não coletados';
-  return `<li class="mercado">
+    : 'sem preços ainda';
+  return `<li class="mercado${m.precos > 0 ? '' : ' sem-precos'}">
     <span class="mercado-ic" aria-hidden="true">${ICONE.loja}</span>
     <div class="mercado-info">
       <span class="mercado-nome">${esc(m.loja)}</span>
@@ -355,7 +365,7 @@ function linhaMercado(m) {
     </div>
     ${m.precos > 0
       ? `<a class="btn btn-mini" href="#/loja/${encodeURIComponent(m.loja_id)}">Ver ofertas</a>`
-      : `<a class="btn btn-mini btn-rota" href="${f.urlRota(m.lat, m.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>`}
+      : botaoRota(m.lat, m.lng, m.loja_id)}
   </li>`;
 }
 
@@ -595,6 +605,7 @@ async function telaRanking(produtoId) {
     const [rows, p2] = await Promise.all([
       estado.ranking.get(produtoId) ?? api.ranking({ produtoId, ...estado.local }),
       prod ? null : api.produto(produtoId),
+      lojasAproxPronto,
     ]);
     prod = prod ?? (p2 ? { ...p2, produto_id: p2.id } : null);
     if (prod) estado.produtos.set(produtoId, prod);
@@ -676,7 +687,7 @@ function cartao(produtoId, r) {
     ${idade.velho ? '<div class="alerta">Preço com mais de 2 dias: pode ter mudado.</div>' : ''}
     <div class="acoes">
       <a class="btn btn-mini" href="#/historico/${encodeURIComponent(produtoId)}/${encodeURIComponent(r.loja_id)}">${ICONE.hist} Histórico</a>
-      ${r.so_site ? '' : `<a class="btn btn-mini btn-rota" href="${f.urlRota(r.lat, r.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>`}
+      ${r.so_site ? '' : botaoRota(r.lat, r.lng, r.loja_id)}
       ${r.so_site ? '' : `<button class="btn btn-mini" data-relato="${esc(r.loja_id)}">Preço diferente?</button>`}
     </div>
     <form class="relato" data-loja="${esc(r.loja_id)}" hidden>
@@ -806,14 +817,14 @@ async function telaLoja(lojaId) {
   });
   $('#form-loja').onsubmit = (e) => { e.preventDefault(); clearTimeout(espera); carregar($('#q-loja').value.trim()); };
 
-  api.loja(lojaId).then((l) => {
+  Promise.all([api.loja(lojaId), lojasAproxPronto]).then(([l]) => {
     const alvo = $('#cab-loja');
     if (!alvo || !l) return;
     const dist = l.lat != null ? f.distancia(loc.distKm(estado.local, l)) : '';
     alvo.innerHTML = `<header class="cab-loja">
         <h1>${esc(l.nome)}</h1>
         <p>${[l.endereco, dist ? `a ${dist}` : ''].filter(Boolean).map(esc).join(', ')}</p>
-        ${l.lat != null ? `<a class="btn btn-mini btn-rota" href="${f.urlRota(l.lat, l.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a>` : ''}
+        ${l.lat != null ? botaoRota(l.lat, l.lng, l.id) : ''}
       </header>`;
   }).catch(() => {});
   carregar('');
@@ -906,6 +917,7 @@ async function compararAgora() {
   if (!alvo.innerHTML.trim()) alvo.innerHTML = '<div class="carregando">Somando a lista em cada mercado…</div>';
   try {
     const linhas = await api.compararCesta({ itens: L.paraConsulta(estado.lista), ...estado.local }, ctrl.signal);
+    await lojasAproxPronto;
     if (ctrl.signal.aborted || !$('#comparativo')) return;
     desenharComparativo(L.compararCesta(estado.lista, linhas));
   } catch (e) {
@@ -935,7 +947,7 @@ function desenharComparativo(r) {
       <h2 class="ganho-loja">${esc(v.loja)}</h2>
       <div class="ganho-linha">
         ${etiqueta(v.total, 'etq-amarela etq-grande')}
-        <span class="ganho-dist">${esc(f.distancia(v.distancia_km))}<br><a href="${f.urlRota(v.lat, v.lng)}" target="_blank" rel="noopener">${ICONE.rota} Rota</a></span>
+        <span class="ganho-dist">${esc(f.distancia(v.distancia_km))}<br>${botaoRota(v.lat, v.lng, v.loja_id, '')}</span>
       </div>
       ${economia}
       ${v.faltando.length ? `<p class="ganho-falta">Falta aqui: ${nomesFaltando(v).map(esc).join(', ')}. Nenhum mercado do raio tem a lista inteira.</p>` : ''}

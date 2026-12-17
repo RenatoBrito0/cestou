@@ -368,3 +368,10 @@ svg.i.coroa { width: 16px; height: 16px; color: #F59E0B; fill: #FDE68A; stroke-w
   .folha[open] { animation: folha-sobe .18s ease-out; }
   @keyframes folha-sobe { from { transform: translateY(24px); opacity: .6; } }
 }
+
+/* Loja sem preço ainda e localização aproximada (coordenada só pelo CEP) */
+.mercado.sem-precos .mercado-nome { color: var(--apagado); }
+.mercado.sem-precos .mercado-ic { background: var(--fundo); color: var(--apagado); }
+.rota-col { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: none; }
+.aprox { font-size: 11px; line-height: 1.2; color: var(--apagado); white-space: nowrap; }
+.acoes { align-items: flex-start; }

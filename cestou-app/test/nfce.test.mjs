@@ -47,7 +47,7 @@ test('Compartilhar: junta título, texto e link sem repetir', () => {
 test('resumo da leitura', () => {
   assert.deepEqual(resumoLeitura({ ja_importada: false, verificada: true, itens_lidos: 86, precos_atualizados: 80, produtos_novos: 3, loja_nova: false, loja_no_mapa: true }),
     { titulo: '80 preços atualizados', texto: 'Lemos 86 itens da nota. 3 produtos novos entraram no catálogo.' });
-  assert.match(resumoLeitura({ verificada: true, itens_lidos: 1, precos_atualizados: 1, produtos_novos: 0, loja_nova: true, loja_no_mapa: false }).texto, /ainda não aparece no mapa/);
+  assert.match(resumoLeitura({ verificada: true, itens_lidos: 1, precos_atualizados: 1, produtos_novos: 0, loja_nova: true, loja_no_mapa: false }).texto, /Obrigado! Os preços desta loja aparecem no mapa assim que confirmarmos o endereço\./);
   assert.match(resumoLeitura({ verificada: false, itens_lidos: 4 }).texto, /equipe confere/);
   assert.equal(resumoLeitura({ ja_importada: true, itens_importados: 4 }).titulo, 'Essa nota já estava no Cestou');
 });

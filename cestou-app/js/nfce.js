@@ -86,6 +86,6 @@ export function resumoLeitura(r) {
   }
   const precos = r.precos_atualizados === 1 ? '1 preço atualizado' : `${r.precos_atualizados} preços atualizados`;
   const novos = r.produtos_novos ? ` ${r.produtos_novos === 1 ? '1 produto novo entrou' : `${r.produtos_novos} produtos novos entraram`} no catálogo.` : '';
-  const mapa = r.loja_nova || !r.loja_no_mapa ? ' A loja ainda não aparece no mapa: a equipe vai posicioná-la.' : '';
+  const mapa = r.loja_no_mapa === false ? ' Obrigado! Os preços desta loja aparecem no mapa assim que confirmarmos o endereço.' : '';
   return { titulo: precos, texto: `Lemos ${itens(r.itens_lidos)} da nota.${novos}${mapa}` };
 }

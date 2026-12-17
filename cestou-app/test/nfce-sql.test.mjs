@@ -1,4 +1,4 @@
-// cestou_registrar_nfce (SQL 012) no Postgres embutido, com a nota real já lida pelo leitor do robô (src/nfce.ts).
+// cestou_registrar_nfce (SQL 012, rede pela raiz do CNPJ no 013) no Postgres embutido, com a nota real já lida pelo leitor do robô (src/nfce.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
@@ -17,17 +17,18 @@ const registrar = async (n, verificada = true, dispositivo = null) =>
 
 before(async () => { db = await criarBanco(); });
 
-test('nota verificada de loja desconhecida: cadastra rede, loja (sem coordenada), produtos e preços da nota', async () => {
+test('nota do Assaí ("SENDAS DISTRIBUIDORA S/A"): cai no Assaí Ceilândia do 014, sem criar rede, com os produtos e preços da nota', async () => {
   const r = await registrar(nota());
   assert.equal(r.ja_importada, false);
-  assert.equal(r.loja_nova, true);
-  assert.equal(r.loja_no_mapa, false);   // sem lat/lng até a equipe posicionar
-  assert.equal(r.rede, 'Sendas Distribuidora S/A');
-  assert.equal(r.loja, 'Sendas Distribuidora S/A Ceilandia');
+  assert.equal(r.loja_nova, false);
+  assert.equal(r.loja_no_mapa, false);   // sem lat/lng até o geocodificar
+  assert.equal(r.rede, 'Assaí Atacadista');
+  assert.equal(r.loja, 'Assaí Ceilândia');
   assert.deepEqual([r.itens_lidos, r.produtos_novos, r.precos_atualizados], [4, 4, 4]);
+  assert.equal((await q(`select count(*)::int as n from redes where slug like 'sendas%'`))[0].n, 0);
 
   const [loja] = await q('select cnpj, cep, cidade, uf, lat from lojas where id = $1', [r.loja_id]);
-  assert.deepEqual(loja, { cnpj: '06057223032022', cep: '72215010', cidade: 'Brasilia', uf: 'DF', lat: null });
+  assert.deepEqual(loja, { cnpj: '06057223032022', cep: '72215010', cidade: 'Ceilândia', uf: 'DF', lat: null });
   const precos = await q(`select p.nome, p.categoria, p.por_peso, p.revisar, pr.fonte, pr.preco_atual::text as preco, pr.coletado_em
                             from precos pr join produtos p on p.id = pr.produto_id where pr.loja_id = $1 order by p.nome`, [r.loja_id]);
   assert.deepEqual(precos.map((x) => [x.nome, x.categoria, x.por_peso, x.preco]), [
@@ -72,7 +73,7 @@ test('texto colado (não verificado): vira relato para conferência, sem preço,
   const precos = (await q('select count(*)::int as n from precos'))[0].n;
   const r = await registrar(nota({ chave, itens: NOTA.itens.map((i) => ({ ...i, preco_pago: i.preco_pago - 0.5 })) }), false, '00000000-0000-4000-8000-000000000001');
   assert.deepEqual([r.verificada, r.itens_lidos, r.precos_atualizados, r.produtos_novos], [false, 4, 0, 0]);
-  assert.equal(r.loja, 'Sendas Distribuidora S/A Ceilandia'); // CNPJ já conhecido (da leitura verificada)
+  assert.equal(r.loja, 'Assaí Ceilândia'); // CNPJ já conhecido
   assert.equal((await q('select count(*)::int as n from produtos'))[0].n, produtos);
   assert.equal((await q('select count(*)::int as n from precos'))[0].n, precos);
   const rel = await q(`select origem, status, preco_visto::text as p from reportes_preco where chave_nfce = $1 order by n_item`, [chave]);
@@ -108,3 +109,38 @@ test('departamento pelo NCM do item', async () => {
     assert.equal((await q('select cestou_departamento_ncm($1) as d', [ncm]))[0].d, dep, ncm);
   }
 });
+
+test('outra filial do Assaí (CNPJ novo, mesma raiz): rede pela raiz, loja nova no Assaí', async () => {
+  // chave com DV certo para o CNPJ 06057223000100 (mesma raiz 06057223)
+  const cnpj = '06057223000100';
+  const chave = comDv('532611' + cnpj + '65021000150856121129779');
+  const r = await registrar(nota({ chave, cnpj, emitente: { ...NOTA.emitente, cnpj, nome: null, razao_social: 'SENDAS DISTRIBUIDORA S/A', bairro: 'Taguatinga Sul', cep: '72000000' } }));
+  assert.deepEqual([r.rede, r.loja_nova, r.loja_no_mapa], ['Assaí Atacadista', true, false]);
+});
+
+test('rede pelo nome ou apelido: o mais longo vence; achando pelo nome, a raiz fica gravada', async () => {
+  const rede = async (t) => (await q('select r.slug from redes r where r.id = cestou_rede_por_nome($1)', [t]))[0]?.slug ?? null;
+  await q(`insert into redes (slug, nome, plataforma) values ('atacadao', 'Atacadão', 'faststore') on conflict (slug) do nothing`);
+  assert.equal(await rede('ATACADAO DIA A DIA LTDA'), 'dia-a-dia');
+  assert.equal(await rede('ATACADAO S.A.'), 'atacadao');
+  assert.equal(await rede('TATICO BARATO TODO DIA'), 'tatico');
+  assert.equal(await rede('ULTRABOX ATACADO LTDA'), 'ultrabox');
+  assert.equal(await rede('PADARIA BOM PAO'), null);
+
+  const cnpj = '12345678000195';
+  const chave = comDv('532611' + cnpj + '65001000000123100001234');
+  const r = await registrar(nota({ chave, cnpj, emitente: { ...NOTA.emitente, cnpj, nome: 'TATICO', razao_social: 'TATICO COMERCIO LTDA', bairro: 'Ceilandia Sul', cep: null } }));
+  assert.equal(r.rede, 'Tático Barato Todo Dia');
+  assert.deepEqual(await q(`select x.origem, r.slug from rede_cnpj_raiz x join redes r on r.id = x.rede_id where raiz = '12345678'`), [{ origem: 'nfce', slug: 'tatico' }]);
+  // a raiz não é legível pelo app
+  assert.equal((await q(`select has_table_privilege('anon', 'rede_cnpj_raiz', 'select') as ok`))[0].ok, false);
+});
+
+/** Completa a chave de 43 dígitos com o dígito verificador (módulo 11). */
+function comDv(c43) {
+  assert.equal(c43.length, 43);
+  let soma = 0;
+  for (let i = 42, peso = 2; i >= 0; i--, peso = peso === 9 ? 2 : peso + 1) soma += Number(c43[i]) * peso;
+  const resto = soma % 11;
+  return c43 + (resto < 2 ? 0 : 11 - resto);
+}

@@ -14,6 +14,8 @@ const RAIZ = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORTA = Number(process.env.PORTA ?? 5173);
 
 const db = await criarBanco({ semear });
+// Uma loja fictícia com coordenada só pelo CEP, para ver o aviso "localização aproximada" no demo
+await db.query(`update lojas set coord_origem = 'geocoder-cep' where nome = 'Primor Ceilândia (demo)'`);
 console.log('[demo] banco pronto (dados fictícios)');
 
 // ------------------------------------------------------------------ dados fictícios
@@ -162,6 +164,12 @@ async function rpc(fn, args) {
 async function tabela(nome, params) {
   const cols = TABELAS[nome];
   const id = params.get('id')?.replace(/^eq\./, '');
+  // Lojas com localização aproximada: /lojas?select=id&coord_origem=eq.geocoder-cep
+  const origem = params.get('coord_origem')?.replace(/^eq\./, '');
+  if (nome === 'lojas' && origem) {
+    const res = await db.query('select id from lojas where ativa and coord_origem = $1', [origem]);
+    return [200, res.rows];
+  }
   // Pinos do mapa: /lojas?select=id,nome,lat,lng,rede:redes(nome)&lat=not.is.null&lng=not.is.null&order=nome
   if (nome === 'lojas' && !id) {
     const res = await db.query(`

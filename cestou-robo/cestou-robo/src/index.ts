@@ -3,7 +3,7 @@ import cron from 'node-cron';
 import { rodarColeta, type ModoColeta } from './coletor.js';
 import { pool } from './db.js';
 
-const HORARIO = process.env.CRON_HORARIO ?? '0 6 * * *'; // todo dia às 06:00
+const HORARIO = process.env.CRON_HORARIO ?? '0 6,12,18 * * *'; // 06h, 12h e 18h, como no GitHub Actions
 // --reconferir: só o preço dos produtos que já estão no banco (sem refazer a busca)
 const MODO: ModoColeta = process.argv.includes('--reconferir') ? 'reconferir' : 'completa';
 // ALVO=atacadaobr14: só esse seller (o GitHub Actions roda um job por seller). Vazio: todos.

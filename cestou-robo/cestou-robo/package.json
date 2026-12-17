@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "tsx src/index.ts",
     "coletar": "tsx src/index.ts --agora",
@@ -14,6 +16,7 @@
     "sugerir": "tsx src/sugerir.ts",
     "descobrir-sellers": "tsx src/descobrir-sellers.ts",
     "listar-alvos": "tsx src/listar-alvos.ts",
+    "geocodificar": "tsx src/geocodificar.ts",
     "testar": "tsx --test src/*.test.ts",
     "build": "tsc",
     "start": "node dist/index.js"

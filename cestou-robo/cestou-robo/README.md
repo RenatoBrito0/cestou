@@ -1,6 +1,6 @@
 # Cestou · Robô diário de preços
 
-Coleta os preços dos sites das redes todo dia às 06:00 (horário de Brasília), grava no Supabase e mantém o histórico sozinho.
+Coleta os preços dos sites das redes 3 vezes por dia (06h, 12h e 18h, horário de Brasília), grava no Supabase e mantém o histórico sozinho.
 
 ```
 sql/001_schema.sql        tabelas, triggers de histórico, função de upsert, RLS
@@ -9,7 +9,8 @@ sql/003_cesta_quarentena_reportes.sql  cesta + preço por kg/l, quarentena, comp
 sql/004_seed_cesta.sql    146 itens iniciais da cesta (DIEESE + essenciais + hortifrúti)
 src/diff-curl.ts          compara 2 "Copy as cURL" e mostra o seletor de loja
 src/sugerir.ts            sugere produtos para cada item da cesta e mostra a cobertura
-src/index.ts              agendador (node-cron 06:00) ou execução única (--agora)
+src/index.ts              agendador (node-cron 06h, 12h e 18h) ou execução única (--agora)
+src/geocodificar.ts       coordenada das lojas sem lat/lng pelo OpenStreetMap (Nominatim)
 src/coletor.ts            loop: lojas -> consultas (prateleiras) -> páginas, lote de 30 no banco, resumo
 src/http.ts               pausa entre requisições, retry com backoff, para a rede em 401/403
 src/normalizar.ts         GTIN (14 dígitos, dígito verificador), código CST- para hortifrúti
@@ -21,7 +22,7 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista, NFC-e e relato) e `011_departamentos.sql` (categoria = departamento). Troque os PREENCHER antes.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista e relato), `011_departamentos.sql` (categoria = departamento), `012_nfce.sql` (leitura da NFC-e), `013_rede_cnpj_raiz.sql` (rede pela raiz do CNPJ e apelidos), `014_lojas_piloto_2.sql` (Assaí, Dia a Dia, Ultrabox e Tático, sem coordenada) e `015_nomes_busca.sql` (busca pelos nomes do produto em todas as redes). Troque os PREENCHER antes. Depois do `014`, rode `npm run geocodificar`.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
@@ -45,11 +46,12 @@ O robô grava no banco a cada 30 itens (`LOTE` em `src/coletor.ts`). Se o proces
 - **Um job por filial (seller):** o job `alvos` roda `npm run -s listar-alvos` (config ativa + loja ativa no banco) e a `matrix` roda cada seller num job próprio, no máximo 2 ao mesmo tempo. Cada job da completa leva ~15 min (limite do job: 2 h). Filial nova cadastrada no `006`/`002` entra sozinha.
 - Localmente: `ALVO=atacadaobr14 npm run coletar` coleta só esse seller. Sem `ALVO`, coleta todos, um por vez. Travas no banco: jobs de sellers diferentes rodam juntos; o mesmo seller nunca roda duas vezes; uma coleta de tudo não roda junto com nenhum job.
 - Também dá para rodar manualmente: aba Actions → "Coletar preços" → Run workflow, escolhendo o modo e, se quiser, um seller só.
-- As variáveis vêm só dos Repository secrets `DATABASE_URL`, `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O robô hoje usa só a `DATABASE_URL`.
+- O robô usa só o Repository secret `DATABASE_URL`. A chave `service_role` do Supabase não entra no workflow nem no `.env` do robô (só nos secrets da Edge Function `ler-nfce`, que o próprio Supabase injeta).
+- Antes da coleta, o job `alvos` roda `npm run geocodificar` (lojas ativas sem coordenada). Se o Nominatim falhar, a coleta segue.
 - O GitHub pode atrasar execuções agendadas, às vezes em mais de 30 min, em horários de pico.
 - Em repositório público, o GitHub desliga os agendamentos depois de 60 dias sem nenhum commit. Para religar, basta um push ou ativar o workflow de novo na aba Actions.
 
-O node-cron (`npm run dev`) continua disponível para quem preferir um servidor sempre ligado. Nesse caso, use `CRON_HORARIO` no `.env`.
+O node-cron (`npm run dev`) continua disponível para quem preferir um servidor sempre ligado. Nesse caso, use `CRON_HORARIO` no `.env` (padrão `0 6,12,18 * * *`, os mesmos horários do Actions).
 
 ## Como o upsert funciona
 
@@ -118,7 +120,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento) e `012` (leitura da NFC-e). O app usa só a chave anon; as 3 RPCs principais:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento), `012` (leitura da NFC-e), `013` (rede pela raiz do CNPJ), `014` (lojas novas do piloto) e `015` (busca pelos nomes nas redes). Do `010` em diante, todos podem rodar de novo; se rodar o `012` de novo, rode o `013` depois (ele traz a versão nova de `cestou_registrar_nfce`). O app usa só a chave anon; as 3 RPCs principais:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
@@ -206,7 +208,26 @@ npm run testar-fonte -- super-adega <X-IB-Store-Id> 6824c4a687820670c37dc721
 ## Cuidados
 
 - Leiam os Termos de Uso e o `robots.txt` de cada site antes de ligar a coleta, e prefiram pedir autorização à rede.
-- Mantenham o ritmo baixo: 2,5 a 3 s entre requisições, uma vez por dia. O robô se identifica no User-Agent e para a rede inteira em 401/403. Não contornem captcha, Cloudflare ou login.
+- Mantenham o ritmo baixo: 4 s entre requisições no Atacadão (mais um acréscimo aleatório de até 40%), 3 coletas por dia. O robô se identifica no User-Agent e para a rede inteira em 401/403. Não contornem captcha, Cloudflare ou login.
+
+## Coordenada das lojas (`npm run geocodificar`)
+
+Loja cadastrada sem lat/lng (o `014`, ou uma criada por NFC-e) não aparece no mapa nem no ranking até ganhar coordenada.
+
+- `npm run geocodificar -- --teste` mostra o que acharia, sem gravar; `npm run geocodificar` grava.
+- Consulta o Nominatim (OpenStreetMap): 1 chamada a cada 1,1 s ou mais, User-Agent com contato (`USER_AGENT`), e para em 403/429.
+- Tenta o endereço completo (`coord_origem = 'geocoder'`); se não achar, só o CEP (`'geocoder-cep'`: o app mostra "localização aproximada" perto do botão Rota).
+- Só aceita ponto dentro do DF e Entorno (lat -16,6 a -15,2; lng -48,6 a -47,0).
+- Ponto errado: corrija `lat`/`lng` à mão e ponha `coord_origem = 'manual'`. As do `006` já são `manual`.
+
+## Rede pela raiz do CNPJ (NFC-e)
+
+Os 8 primeiros dígitos do CNPJ são a empresa: toda filial do Assaí é `06057223…`, e a nota vem como "SENDAS DISTRIBUIDORA S/A". A `cestou_registrar_nfce` (`013`) acha a loja pelo CNPJ. Se não achar, acha a rede:
+
+1. pela raiz (`rede_cnpj_raiz`, só o banco lê);
+2. pelo nome fantasia ou razão social, comparado com o nome ou um apelido da rede (`redes.apelidos`). O nome mais longo vence: "ATACADAO DIA A DIA" é o Dia a Dia, não o Atacadão. Achando pelo nome numa nota verificada, a raiz fica gravada (`origem = 'nfce'`).
+
+Rede nova: cadastre com apelidos no SQL, e a raiz se souber. Sem isso, a primeira nota cria uma rede com o nome da razão social.
 
 ## Descobrir as filiais (sellers) do Atacadão
 

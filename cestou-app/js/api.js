@@ -59,6 +59,12 @@ export async function produto(id) {
   return rows[0] ?? null;
 }
 
+/** Lojas com coordenada só pelo CEP (geocodificador): o app avisa "localização aproximada" perto da Rota. */
+export async function lojasAproximadas() {
+  const rows = await pedir('/lojas?select=id&coord_origem=eq.geocoder-cep');
+  return new Set(rows.map((r) => r.id));
+}
+
 export async function loja(id) {
   const rows = await pedir(`/lojas?id=eq.${encodeURIComponent(id)}&select=id,nome,endereco,lat,lng`);
   return rows[0] ?? null;

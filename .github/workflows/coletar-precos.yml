@@ -10,7 +10,7 @@
 # No máximo 2 sellers ao mesmo tempo: o Atacadão devolve 429 se apertar (o robô já espera 4 s entre chamadas).
 #
 # Segredos: Settings > Secrets and variables > Actions > Repository secrets
-#   DATABASE_URL (obrigatório), SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+#   DATABASE_URL (é o único que o robô usa; a chave service_role do Supabase não entra aqui)
 # Nada de .env no repositório: as variáveis vêm só dos secrets.
 name: Coletar preços
 
@@ -41,8 +41,6 @@ concurrency:
 
 env:
   DATABASE_URL: ${{ secrets.DATABASE_URL }}
-  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
   # agendado = completa; botão = o que for escolhido
   MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || 'completa' }}
 
@@ -77,6 +75,12 @@ jobs:
 
       - name: Testes do robô
         run: npm run testar
+
+      # Lojas ativas sem lat/lng (cadastro novo ou criada por NFC-e): coordenada pelo OpenStreetMap antes da coleta.
+      # Falha do Nominatim não impede a coleta.
+      - name: Geocodificar lojas sem coordenada
+        continue-on-error: true
+        run: npm run geocodificar
 
       - name: Sellers ativos
         id: lista
