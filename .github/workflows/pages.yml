@@ -26,12 +26,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Testes do app (formatação e escolha do ponto do CEP): sem dependências, só Node
+      # Testes do app. Os de SQL rodam as migrações no PGlite (Postgres em WebAssembly),
+      # que vem das dependências de desenvolvimento do cestou-app
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: cestou-app/package-lock.json
+      - name: Instalar dependências dos testes
+        working-directory: cestou-app
+        run: npm ci
       - name: Testes
-        run: node --test "cestou-app/test/*.test.mjs"
+        working-directory: cestou-app
+        run: npm test
 
       # Só os arquivos que o navegador usa: fica de fora o servidor de demonstração,
       # os testes e o package.json
