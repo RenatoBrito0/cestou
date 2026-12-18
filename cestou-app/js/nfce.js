@@ -125,6 +125,9 @@ export function resumoLeitura(r) {
       texto: `Lemos ${itens(r.itens_lidos)}. Como veio por texto, a equipe confere antes de mudar algum preço no app.`,
     };
   }
+  if (r.em_revisao) {   // loja da nota parece uma já cadastrada: a equipe confirma antes (SQL 017)
+    return { titulo: 'Nota recebida', texto: `Lemos ${itens(r.itens_lidos)}. Vamos confirmar a loja desta nota antes de os preços aparecerem no app. Obrigado!` };
+  }
   const precos = r.precos_atualizados === 1 ? '1 preço atualizado' : `${r.precos_atualizados} preços atualizados`;
   const novos = r.produtos_novos ? ` ${r.produtos_novos === 1 ? '1 produto novo entrou' : `${r.produtos_novos} produtos novos entraram`} no catálogo.` : '';
   const mapa = r.loja_no_mapa === false ? ' Obrigado! Os preços desta loja aparecem no mapa assim que confirmarmos o endereço.' : '';

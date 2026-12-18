@@ -42,7 +42,7 @@ drop function if exists cestou_enviar_nfce(text, uuid);
 -- Relato vindo de texto colado da nota (precisa de conferência; não vira preço sozinho)
 alter table reportes_preco drop constraint if exists reportes_preco_origem_check;
 alter table reportes_preco add constraint reportes_preco_origem_check
-  check (origem in ('nfce','nfce_texto','etiqueta_ocr','divergencia'));
+  check (origem in ('nfce','nfce_texto','nfce_revisao','etiqueta_ocr','divergencia'));   -- nfce_revisao: 017
 
 -- ---------------------------------------------------------------------
 -- Departamento pelo NCM do item (produto novo vindo da nota). Os mais específicos primeiro.

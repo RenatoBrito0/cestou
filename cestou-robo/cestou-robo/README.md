@@ -22,7 +22,7 @@ src/testar-mapa.ts        testa o mapeamento com um JSON salvo, sem internet e s
 
 ## Instalar e rodar
 
-1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista e relato), `011_departamentos.sql` (categoria = departamento), `012_nfce.sql` (leitura da NFC-e), `013_rede_cnpj_raiz.sql` (rede pela raiz do CNPJ e apelidos), `014_lojas_piloto_2.sql` (Assaí, Dia a Dia, Ultrabox e Tático, sem coordenada) , `015_nomes_busca.sql` (busca pelos nomes do produto em todas as redes) e `016_coord_lojas_piloto_2.sql` (coordenadas das lojas do `014`, conferidas à mão). Troque os PREENCHER antes.
+1. No Supabase, abra o SQL Editor e rode, nesta ordem: `001_schema.sql`, `003_cesta_quarentena_reportes.sql`, `004_seed_cesta.sql`, `005_busca_ranking.sql`, `006_lojas_piloto.sql` (filiais), `002_seed_exemplo.sql` (config de coleta), `007_permissoes.sql`, `008_imagem_produto.sql` (imagem e categoria nos cards do app), `009_so_atacado.sql` (preço só de atacado fora do ranking unitário), `010_app_telas.sql` (telas do app: lojas perto, quedas, lista e relato), `011_departamentos.sql` (categoria = departamento), `012_nfce.sql` (leitura da NFC-e), `013_rede_cnpj_raiz.sql` (rede pela raiz do CNPJ e apelidos), `014_lojas_piloto_2.sql` (Assaí, Dia a Dia, Ultrabox e Tático, sem coordenada) , `015_nomes_busca.sql` (busca pelos nomes do produto em todas as redes), `016_coord_lojas_piloto_2.sql` (coordenadas das lojas do `014`, conferidas à mão) e `017_juntar_lojas_revisao.sql` (Primor Ceilândia e revisão de rede/loja nova da nota). Troque os PREENCHER antes.
 2. `cp .env.example .env` e cole a connection string do Supabase (Session, porta 5432).
 3. `npm install`
 4. Teste uma vez: `npm run coletar`
@@ -120,7 +120,7 @@ Para buscas por POST/GraphQL use `"metodoBusca": "POST"` e `"corpoBusca"`, por e
 
 ## API do app (005): Busca, Ranking e Histórico
 
-Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento), `012` (leitura da NFC-e), `013` (rede pela raiz do CNPJ), `014` (lojas novas do piloto), `015` (busca pelos nomes nas redes) e `016` (coordenadas das lojas do `014`). Do `010` em diante, todos podem rodar de novo; se rodar o `012` de novo, rode o `013` depois (ele traz a versão nova de `cestou_registrar_nfce`). O app usa só a chave anon; as 3 RPCs principais:
+Ordem dos SQL: `001`, `003`, `004`, `005`, `006`, `002`, `007` (GRANTs para a API: sem ele, "permission denied"), `008` (imagem e categoria), `009` (preço só de atacado fora do ranking), `010` (RPCs das telas Início e Lista, relato de preço), `011` (categoria = departamento), `012` (leitura da NFC-e), `013` (rede pela raiz do CNPJ), `014` (lojas novas do piloto), `015` (busca pelos nomes nas redes), `016` (coordenadas das lojas do `014`) e `017` (revisão de rede/loja nova da nota). Do `010` em diante, todos podem rodar de novo; se rodar o `012` ou o `013` de novo, rode o `013` e o `017` depois (o `017` traz a versão nova de `cestou_registrar_nfce`). O app usa só a chave anon; as 3 RPCs principais:
 
 ```ts
 const { data: produtos } = await supabase.rpc('cestou_buscar',   { p_q: 'arroz 5kg', p_lat, p_lng, p_raio_km: 10 });
@@ -222,6 +222,16 @@ Loja cadastrada sem lat/lng (uma criada por NFC-e, por exemplo) não aparece no 
 - Trava: recusa o centro de uma área (rua, quadra, bairro, CEP; só vale estabelecimento, prédio ou número de casa) e ponto a menos de 50 m de outra loja já cadastrada. Recusada, a loja fica sem coordenada e sai no fim como "precisa de coordenada manual".
 - Com a trava, o CEP quase nunca passa (o Nominatim devolve a área do CEP); `'geocoder-cep'` fica para o caso raro em que o resultado pelo CEP é um estabelecimento.
 - Ponto errado: corrija `lat`/`lng` à mão e ponha `coord_origem = 'manual'`. As do `006` já são `manual`.
+
+## Revisão de rede e loja nova da nota (`017`)
+
+No SQL Editor: `select * from v_revisao order by desde desc;`. Cada linha diz o que fazer (coluna `como_resolver`):
+
+- **rede nova da nota**: rede criada por uma nota (`redes.revisar = true`). Aparece no app com o nome fantasia da nota (sem ele, a razão social sem números nem LTDA). Se for uma rede que já existe com outro nome: `select cestou_juntar_rede(<id da rede nova>, <id da rede certa>);` (lojas, produtos, raiz do CNPJ vão junto; o nome fantasia e a razão social viram apelidos). Se for rede nova mesmo: `update redes set nome = '...', revisar = false where id = ...;`.
+- **loja sem coordenada**: ponha o ponto do Google Maps (`update lojas set lat = ..., lng = ..., coord_origem = 'manual' where id = ...;`). Se for a mesma loja de outra já cadastrada: `select cestou_juntar_loja(<id da repetida>, <id da certa>);` (preços, histórico, notas e relatos vão junto; preço do mesmo produto e fonte nas duas: fica o mais recente).
+- **nota com loja a confirmar**: a nota veio de um CNPJ novo e já existe loja sem CNPJ no mesmo CEP, na mesma quadra (QNM 33, QNN 30...) ou a menos de 150 m; a loja não foi criada e os preços esperam. `select cestou_confirmar_nfce('<chave>');` aceita a loja sugerida (grava o CNPJ nela e os preços entram); `select cestou_confirmar_nfce('<chave>', <id da loja>);` usa outra.
+
+A nota de hoje não traz coordenada: o critério de 150 m só vale quando ela trouxer. Na prática, o que pega é o mesmo CEP e a mesma quadra, então mantenha CEP e endereço das lojas certos.
 
 ## Rede pela raiz do CNPJ (NFC-e)
 

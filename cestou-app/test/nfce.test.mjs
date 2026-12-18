@@ -50,4 +50,7 @@ test('resumo da leitura', () => {
   assert.match(resumoLeitura({ verificada: true, itens_lidos: 1, precos_atualizados: 1, produtos_novos: 0, loja_nova: true, loja_no_mapa: false }).texto, /Obrigado! Os preços desta loja aparecem no mapa assim que confirmarmos o endereço\./);
   assert.match(resumoLeitura({ verificada: false, itens_lidos: 4 }).texto, /equipe confere/);
   assert.equal(resumoLeitura({ ja_importada: true, itens_importados: 4 }).titulo, 'Essa nota já estava no Cestou');
+  // loja a confirmar (017): nenhum preço mudou ainda
+  assert.deepEqual(resumoLeitura({ ja_importada: false, verificada: true, em_revisao: true, itens_lidos: 3, precos_atualizados: 0, produtos_novos: 3 }),
+    { titulo: 'Nota recebida', texto: 'Lemos 3 itens. Vamos confirmar a loja desta nota antes de os preços aparecerem no app. Obrigado!' });
 });
